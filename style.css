@@ -18,3 +18,8 @@ body.loginBody input:focus,body.loginBody select:focus{border-color:#dc2626;box-
 body.loginBody button:not(.secondary):not(.ghost):not(.danger):not(.warn){background:#b91c1c;}
 body.loginBody button:not(.secondary):not(.ghost):not(.danger):not(.warn):active{background:#991b1b;}
 body.loginBody .notice{background:#fff1f2;color:#7f1d1d;border-color:#fecaca;}
+
+/* v11.3 three main banners */
+.navBar.threeTabs{grid-template-columns:repeat(3,1fr)}
+.navBar.threeTabs button{font-size:11px;line-height:1.15}
+button:disabled{opacity:.55;transform:none}

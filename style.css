@@ -23,3 +23,11 @@ body.loginBody .notice{background:#fff1f2;color:#7f1d1d;border-color:#fecaca;}
 .navBar.threeTabs{grid-template-columns:repeat(3,1fr)}
 .navBar.threeTabs button{font-size:11px;line-height:1.15}
 button:disabled{opacity:.55;transform:none}
+
+/* v11.5 dues / notice reply / compact inputs */
+#app{max-width:430px;padding-left:8px;padding-right:8px}
+.card{padding:10px;margin:8px 0;border-radius:16px}
+input,select,textarea{padding:8px 9px;border-radius:11px;font-size:15px}
+input[type="date"],input[type="time"],input[type="month"],input[type="number"]{font-size:14px;padding:7px 6px;min-width:0}
+button{padding:8px 9px;min-height:36px}button.mini{font-size:11px;min-height:28px;padding:5px 6px}.grid2{gap:5px}.grid3{gap:5px}.quickGrid{gap:5px}.row{gap:5px}.modal{width:min(430px,100%);padding:12px}.kv{grid-template-columns:70px 1fr}.navBar{width:min(430px,calc(100% - 12px));gap:3px;padding:5px;border-radius:18px}.navBar button{font-size:10.5px;line-height:1.12;min-height:42px;padding:4px 1px;word-break:keep-all}.duesBlock{margin-top:10px}.duesGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.duesCell{border:1px solid #d0d5dd;border-radius:12px;background:#fff;padding:7px 4px;text-align:center;min-height:48px}.duesCell.paid{background:#ecfdf3;border-color:#abefc6;color:#027a48}.duesCell.future{background:#f8fafc;color:#667085}.duesCell.overdue{background:#fff1f2;border-color:#fecdd3;color:#9f1239}.duesMonth{font-size:11px;font-weight:800}.duesStatus{font-size:12px;font-weight:900;margin-top:3px}.notice.soft{background:#fff7ed;color:#9a3412;border-color:#fed7aa}.noticeTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}.replyBox{background:#f8fafc;border:1px solid #e4e7ec;border-radius:12px;padding:8px;margin-top:8px}.compactItem .actions{max-width:45%;}.compactItem .actions button{white-space:nowrap}
+@media (max-width:390px){.navBar button{font-size:10px}.duesGrid{gap:4px}.duesCell{padding:6px 3px}.grid2{gap:4px}.memberGrid{grid-template-columns:repeat(3,minmax(0,1fr))}input[type="date"],input[type="time"],input[type="month"]{font-size:13px;padding-left:4px;padding-right:4px}}

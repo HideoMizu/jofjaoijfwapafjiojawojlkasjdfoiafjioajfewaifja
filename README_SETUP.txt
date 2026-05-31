@@ -1,4 +1,4 @@
-Soccer Team Manager v11.3
+Soccer Team Manager v11.4
 
 GitHub Pagesに以下を上書き:
 - index.html
@@ -12,7 +12,7 @@ KV Binding:
 - SOCCER_KV
 
 URL:
-- index.html?v=14
+- index.html
 
 主な変更:
 - 下部バナーを3つに整理
@@ -29,3 +29,13 @@ URL:
 
 初期パスワード:
 - 全ユーザー 11111
+
+
+追加変更 v11.4:
+- 「試合/練習管理」に管理者用の「天気更新」ボタンを追加
+- Open-Meteoから第一小学校エリア（大田区）の16日予報を取得し、共有DBに保存
+- ユーザーがイベントを開く時は保存済み天気を表示するだけで、APIを毎回叩かない
+- 試合・練習・イベント詳細に天気を表示
+- 欠席連絡ボタン文言を「欠席連絡を送る」に変更
+- 「未収」を「月謝未払い」に変更
+- index.htmlから app.js/style.css のクエリバージョンを外し、同じURLで開けるように変更

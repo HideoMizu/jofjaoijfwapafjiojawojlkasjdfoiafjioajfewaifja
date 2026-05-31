@@ -1,4 +1,4 @@
-Soccer Team Manager v11 rebuild
+Soccer Team Manager v11.2 rebuild
 
 配置先:
 - GitHub Pages: index.html / style.css / app.js
@@ -6,11 +6,12 @@ Soccer Team Manager v11 rebuild
 - KV Binding: SOCCER_KV
 
 公開後URL例:
-https://hideomizu.github.io/jofjaoijfwapafjiojawojlkasjdfoiafjioajfewaifja/index.html?v=11
+https://hideomizu.github.io/jofjaoijfwapafjiojawojlkasjdfoiafjioajfewaifja/index.html?v=13
 
 初期ログイン:
 - スイタニ / 11111 / 会計管理者
 - ヤマダ / 11111 / 管理者
+- みずたに / 11111 / 管理者
 - スズキ / 11111 / 一般
 
 v11で変えたこと:
@@ -28,3 +29,8 @@ v11で変えたこと:
 - 既存のKVデータは旧スキーマでもnormalizeで吸収する想定
 - ただし本番認証ではない。GitHub Pages上のJSは見える
 - 本名、住所、電話番号、健康情報、写真は入れない運用を継続
+
+
+2026-05 patch: 既存KVに残った旧パスワード 111/222/333 は、読み込み時に 11111 へ移行します。index.html は app.js?v=12 を参照します。
+
+2026-05 v11.2 patch: 管理者ユーザー「みずたに / 11111」を初期データと既存KV読込時の自動追加に対応。ログイン画面を赤基調に変更。index.html は app.js?v=13 / style.css?v=13 を参照します。

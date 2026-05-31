@@ -9,9 +9,9 @@ Soccer Team Manager v11 rebuild
 https://hideomizu.github.io/jofjaoijfwapafjiojawojlkasjdfoiafjioajfewaifja/index.html?v=11
 
 初期ログイン:
-- スイタニ / 111 / 会計管理者
-- ヤマダ / 222 / 管理者
-- スズキ / 333 / 一般
+- スイタニ / 11111 / 会計管理者
+- ヤマダ / 11111 / 管理者
+- スズキ / 11111 / 一般
 
 v11で変えたこと:
 - 管理者/保護者ともに「今日やること」起点のUIに再設計

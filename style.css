@@ -53,3 +53,12 @@ input[type="date"],input[type="time"],input[type="month"],input[type="number"]{f
 .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}.grid3{gap:4px}.row{gap:4px}.card{padding:9px;margin:7px 0}.kv{grid-template-columns:64px minmax(0,1fr)}
 .compactItem{gap:6px}.compactItem .actions{max-width:42%;gap:4px}.compactItem .actions button{white-space:nowrap}
 @media (max-width:390px){.stackedNav{width:calc(100% - 8px);padding:5px}.navRow button{font-size:9.8px;min-height:34px}.adminNav{font-size:9.4px!important}.duesGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}.duesCell{padding:5px 2px;min-height:46px}.duesStatus{font-size:10.5px}.duesMonth{font-size:10.5px}.quickGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+
+/* v11.7 uniform workflow */
+.uniformMember{margin-top:10px}.uniformMember h3{margin-bottom:4px}
+.uniformRow{display:flex;gap:7px;align-items:flex-start;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;min-width:0}
+.uniformRow:first-child{border-top:0}.uniformRow.transfer{background:#fffbeb;border-radius:12px;padding-left:6px;padding-right:6px;border-top:0;margin-top:4px}
+.uniformRow .main{min-width:0;flex:1}.uniformRow .actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:45%}
+.warnText{color:#b54708}.okText{color:#027a48}.dangerText{color:#b42318}
+@media (max-width:390px){.uniformRow{gap:5px}.uniformRow .actions{max-width:42%}.uniformRow .actions button{font-size:10.2px;padding:4px 5px}}

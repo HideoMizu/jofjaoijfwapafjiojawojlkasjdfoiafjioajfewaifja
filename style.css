@@ -31,3 +31,25 @@ input,select,textarea{padding:8px 9px;border-radius:11px;font-size:15px}
 input[type="date"],input[type="time"],input[type="month"],input[type="number"]{font-size:14px;padding:7px 6px;min-width:0}
 button{padding:8px 9px;min-height:36px}button.mini{font-size:11px;min-height:28px;padding:5px 6px}.grid2{gap:5px}.grid3{gap:5px}.quickGrid{gap:5px}.row{gap:5px}.modal{width:min(430px,100%);padding:12px}.kv{grid-template-columns:70px 1fr}.navBar{width:min(430px,calc(100% - 12px));gap:3px;padding:5px;border-radius:18px}.navBar button{font-size:10.5px;line-height:1.12;min-height:42px;padding:4px 1px;word-break:keep-all}.duesBlock{margin-top:10px}.duesGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.duesCell{border:1px solid #d0d5dd;border-radius:12px;background:#fff;padding:7px 4px;text-align:center;min-height:48px}.duesCell.paid{background:#ecfdf3;border-color:#abefc6;color:#027a48}.duesCell.future{background:#f8fafc;color:#667085}.duesCell.overdue{background:#fff1f2;border-color:#fecdd3;color:#9f1239}.duesMonth{font-size:11px;font-weight:800}.duesStatus{font-size:12px;font-weight:900;margin-top:3px}.notice.soft{background:#fff7ed;color:#9a3412;border-color:#fed7aa}.noticeTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}.replyBox{background:#f8fafc;border:1px solid #e4e7ec;border-radius:12px;padding:8px;margin-top:8px}.compactItem .actions{max-width:45%;}.compactItem .actions button{white-space:nowrap}
 @media (max-width:390px){.navBar button{font-size:10px}.duesGrid{gap:4px}.duesCell{padding:6px 3px}.grid2{gap:4px}.memberGrid{grid-template-columns:repeat(3,minmax(0,1fr))}input[type="date"],input[type="time"],input[type="month"]{font-size:13px;padding-left:4px;padding-right:4px}}
+
+
+/* v11.6 two-row navigation / admin pale red / dues management */
+#app{max-width:420px;padding-left:6px;padding-right:6px;overflow-x:hidden}
+html,body{overflow-x:hidden}
+.stackedNav{display:block;padding:6px;width:min(420px,calc(100% - 10px));}
+.navRow{display:grid;gap:4px;margin:0 0 4px 0}.navRow:last-child{margin-bottom:0}
+.navRow button{background:transparent;color:#667085;border:0;border-radius:14px;font-size:10.5px;min-height:36px;padding:4px 1px;line-height:1.12;word-break:keep-all}
+.navUser button.active{background:#ecfdf3;color:#047857;font-weight:900}
+.navAdmin button{background:#fff1f2;color:#9f1239;border:1px solid #fecdd3}
+.navAdmin button.active{background:#ffe4e6;color:#881337;border-color:#fda4af;font-weight:900}
+.adminNav{font-size:10px!important}
+body:has(.stackedNav) #app{padding-bottom:calc(env(safe-area-inset-bottom) + 128px)}
+.duesCell.tapCell{cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.duesCell.tapCell:active{transform:translateY(1px)}
+.duesCell .duesTiny{font-size:9.5px;line-height:1.15;margin-top:2px;color:inherit;opacity:.82}
+.duesCell.paid .duesStatus{font-size:11px}.duesCell.overdue .duesStatus{font-size:11px}.duesCell.future .duesStatus{font-size:11px}
+input,select,textarea{font-size:14px;padding:7px 7px;border-radius:10px}
+input[type="date"],input[type="time"],input[type="month"],input[type="number"]{font-size:13px;padding:6px 4px;height:34px;line-height:1;appearance:auto;-webkit-appearance:auto}
+.grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}.grid3{gap:4px}.row{gap:4px}.card{padding:9px;margin:7px 0}.kv{grid-template-columns:64px minmax(0,1fr)}
+.compactItem{gap:6px}.compactItem .actions{max-width:42%;gap:4px}.compactItem .actions button{white-space:nowrap}
+@media (max-width:390px){.stackedNav{width:calc(100% - 8px);padding:5px}.navRow button{font-size:9.8px;min-height:34px}.adminNav{font-size:9.4px!important}.duesGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}.duesCell{padding:5px 2px;min-height:46px}.duesStatus{font-size:10.5px}.duesMonth{font-size:10.5px}.quickGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -63,6 +63,8 @@ await api('update',{action:'extraReply',id:eid,player:'p2',value:'参加'})
 assert.deepEqual(participants(team.events[0]),['p0','p2'])
 auth=admin
 await api('update',{...event,id:eid,matches:[{start:'09:00',opponent:'A'},{start:'10:30',opponent:'B'}]})
+assert.equal(team.events[0].squads,undefined)
+assert(team.events[0].matches.every(m=>!m.team))
 const m=team.events[0].matches[0]
 const b={action:'score',id:eid,match:m.id,score:{p0:0,p2:0,own:0,against:0}}
 await api('update',b)

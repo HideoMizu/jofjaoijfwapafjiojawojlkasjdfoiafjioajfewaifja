@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=133'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=134'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -109,6 +109,7 @@ function login(){
  <form id="login">${input('family','家族ID','FAMILY1','text','autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
  ${btn('login','ログイン','red wide')}</form>
  ${offline?'<div class="pair">'+btn('quickAdmin','管理者で試す')+btn('quickFamily','利用者で試す')+'</div>':''}
+ ${rosterImport()}
  ${offline?'<p>FAMILY1・FAMILY3 は管理者兼用<br>FAMILY2・4〜18 は利用者専用　パスワードは A</p>':btn('demo','体験版で試す','wide')}</main>`
 }
 const person=i=>h(get(d.members,i)?.name||'未登録')
@@ -197,7 +198,7 @@ function render(){
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.3</footer></main>'
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.4</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -413,7 +414,7 @@ function trial(){
  return team
 }
 function rosterImport(){
- return offline?'<details class="import"><summary>この端末の名簿を読み込む</summary><p>専用JSONを選択。このブラウザに名前だけ保存します。共有端末では使わないでください。</p><input type="file" id="import" accept=".json,application/json">'+btn('forget','この端末の名簿を解除','wide')+'</details>':''
+ return offline?'<details class="import"'+(!d&&!storage.get("names19")?" open":"")+'><summary>'+(storage.get("names19")?"名簿設定（読込済み）":"ひらがな名簿を読み込む")+'</summary><p>専用JSONを選択。このブラウザに名前だけ保存します。共有端末では使わないでください。</p><input type="file" id="import" accept=".json,application/json">'+btn('forget','この端末の名簿を解除','wide')+'</details>':''
 }
 function ask(message){
  return new Promise(resolve=>{
@@ -433,6 +434,7 @@ async function click(action,el){
   case 'help':return help()
   case 'forget':{
    storage.put('names19','')
+   if(!d){db=null;render();return toast("名簿を解除しました")}
    privateNames(db,seed(true).members.map(m=>m.name))
    sample();modal.close();render();return toast('仮名に戻しました')
   }
@@ -521,9 +523,11 @@ document.addEventListener('change',e=>{
   if(file.size>8192)throw Error('名簿ファイルを確認してください')
   const data=JSON.parse(await file.text())
   if(data.format!=='bbs19')throw Error('名簿ファイルを確認してください')
+  if(!offline)return
+  db??=trial()
   privateNames(db,data.names)
   storage.put('names19',JSON.stringify(data.names))
-  sample();modal.close();render();await click('list')
+  if(d){sample();modal.close();render();await click("list")}else render()
   toast(storage.get('names19')?'この端末に名簿を保存しました':'今回のみ読み込みました')
  })
  if(x.name==='template'){
@@ -588,6 +592,7 @@ async function processForm(f){
 }
 async function boot(){
  if(offline){
+  if(globalThis.location?.search.includes("roster=1")&&!storage.get("names19"))return render()
   const last=storage.get('demo')
   if(!/^FAMILY([1-9]|1[0-8])$/.test(last))return render()
   account=last;db=trial();sample()

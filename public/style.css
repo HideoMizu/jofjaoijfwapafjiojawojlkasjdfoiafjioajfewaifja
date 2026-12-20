@@ -175,3 +175,11 @@ h3{font-size:14px;margin:14px 0 5px}
 .bar button.help{font-size:11px;border:1px solid #ffffff55}
 @media(max-width:374px){.bar .profile{font-size:11px}.bar button{padding-inline:3px;font-size:11px}.bar button:nth-last-child(3){padding:2px}.bar .logo{width:27px;height:27px}.vote{font-size:12px}.toggle{padding-inline:6px;gap:4px}.toggle b{font-size:13px}.toggle em{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.slide,.chev{transition:none}}
+.cup{border-top:4px solid var(--red);background:white;color:#202534}
+.cup.blue{border-top-color:#2768bf}
+.cup>.line{font-size:16px;color:#b50722}
+.cup.blue>.line{color:#174d99}
+.medals{margin:8px 0;padding:8px;background:#f4f6fa;border-radius:7px;font-size:13px;font-weight:600}
+.fixture{padding:6px 0;border-top:1px solid var(--border)}
+.fixture .line{min-height:28px;font-size:13px}
+.fixture b{font-size:16px;font-variant-numeric:tabular-nums;flex:none}

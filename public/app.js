@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=1321'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=133'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -58,7 +58,7 @@ async function api(path,body={}){
 function sample(){
  const u=get(db.families,account)
  d=project(db,u,admin)
- if(admin)d.rank=ranking(db,fy(today()))
+ if(admin)d.rank=ranking(db,fy(today())).filter(([,n])=>n>0)
  d.weather=Object.fromEntries(d.events.map(e=>[e.id,{code:1,hi:14,lo:5}]))
 }
 async function read(){
@@ -183,7 +183,7 @@ function callTable(list){
  }))
 }
 function eventTable(list){
- return box(map(list,e=>drawer('e',e.id,'<span>'+dt(e.date)+small(e.meet+' 集合')+'</span><b>'+h(e.name)+small(place(e.place)+'　'+e.start+'〜'+e.end)+'</b><em>'+(e.cancelled?'取消':!finished(e)?weather(e):e.matches.length?e.matches.length+'試合':'結果待ち')+'</em>'))||empty('イベントなし'))
+ return box(map(list,e=>drawer('e',e.id,'<span>'+dt(e.date)+small(e.meet?e.meet+' 集合':'U-8')+'</span><b>'+h(e.name)+small(place(e.place)+(e.start?'　'+e.start+'〜'+e.end:''))+'</b><em>'+(e.cancelled?'取消':!finished(e)?weather(e):e.matches.length?e.matches.length+'試合':'結果待ち')+'</em>'))||empty('イベントなし'))
 }
 function render(){
  if(!d){root.innerHTML=login();return}
@@ -197,7 +197,7 @@ function render(){
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.2</footer></main>'
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.3</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -242,6 +242,21 @@ function callDetail(c){
  }
  return body
 }
+function cupResults(e){
+ return map(e.squads,t=>{
+  const list=e.matches.filter(m=>m.team===t.id)
+  return '<section class="cup '+t.id+'">'+
+   line('<b>ボンバーズ'+t.name+'</b>','<b>'+t.place+(t.id==='red'?' 🏆':'')+'</b>')+
+   small('予選'+t.block+'ブロック '+t.qualifier+'位通過')+
+   '<div class="medals">MVP　'+person(t.mvp)+'　 /　MIP　'+person(t.mip)+'</div>'+
+   map(list,m=>{
+    const goals=Object.entries(m.score).filter(([i,n])=>i!=='against'&&n)
+    const assist=m.assist&&m.score[m.assist.to]?'　'+person(m.assist.to)+'へのアシスト '+person(m.assist.from):''
+    return '<div class="fixture">'+line('<span>'+m.stage+'　'+h(m.opponent)+'</span>','<b>'+result(m)+'</b>')+
+      (goals.length?small(map(goals,([i,n])=>(i==='own'?'OG':person(i))+(n>1?'×'+n:'')+'　')+assist):'')+'</div>'
+   })+'</section>'
+ })+map(e.matches.filter(m=>!m.team),m=>line(h(m.opponent),result(m)))
+}
 function eventDetail(e){
  const p=get(d.places,e.place),id=e.id
  let commands=''
@@ -250,9 +265,9 @@ function eventDetail(e){
   else if(extras(e).length&&!finished(e))commands=btn('reply:'+id,'追加回答','red')
  }
  return '<div class="sub">'+btn('venue:'+p.id,place(p.id)+' ›','link')+e.date+'</div>'+
-  pair('集合 '+e.meet,'試合 '+e.start+'〜'+e.end)+note(e.comment)+
-  '<h3>試合・得点</h3>'+(map(e.matches,m=>line(m.start+'　'+h(m.opponent),'<b>'+(m.score?result(m):'未登録')+'</b>')+(m.score?small(scoreLine(m.score)):''))||small(finished(e)?'結果待ち':'対戦表は後日掲載'))+
-  '<h3>参加メンバー</h3>'+(e.finished&&!e.players.length?'出席未入力':roster(participants(e)))+
+  (e.start?pair('集合 '+e.meet,'試合 '+e.start+'〜'+e.end):'')+note(e.comment)+
+  (e.squads?cupResults(e):'<h3>試合・得点</h3>'+(map(e.matches,m=>line(m.start+'　'+h(m.opponent),'<b>'+(m.score?result(m):'未登録')+'</b>')+(m.score?small(scoreLine(m.score)):''))||small(finished(e)?'結果待ち':'対戦表は後日掲載')))+
+  (e.squads?'<h3>結果から確認できた参加者</h3>':'<h3>参加メンバー</h3>')+(e.finished&&!e.players.length?'出席未入力':roster(participants(e)))+
   (admin&&e.extra.length?'<h3>追加招集</h3>'+map(e.extra,i=>line(person(i),e.replies[i]||'未回答')):'')+
   (e.one||e.two?'<h3>注意事項</h3>'+note(e.one)+note(e.two):'')+pictures(e.images)+
   '<h3>会場案内</h3>'+venue(p)+foot(commands)
@@ -281,7 +296,7 @@ function previews(){
  $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付">外す'))
 }
 function match(m={}){
- return '<fieldset class="match" data-key="'+(m.id||'')+'">'+line(input('kick','開始',m.start||$('#edit [name=start]')?.value||'09:00','time'),input('opponent','対戦相手',m.opponent,'text','required list="opponents"'),m.score?'確定済':btn('drop','×'))+'</fieldset>'
+ return '<fieldset class="match" data-key="'+(m.id||'')+'">'+line(input('kick',m.stage?(m.team==='red'?'赤 ':'青 ')+m.stage:'開始',m.start??($('#edit [name=start]')?.value||'09:00'),'time',m.stage?'':'required'),input('opponent','対戦相手',m.opponent,'text','required list="opponents"'),m.score?'確定済':btn('drop','×'))+'</fieldset>'
 }
 function eventEdit(cid,id){
  const c=get(d.calls,cid),e=get(d.events,id)||{}
@@ -293,8 +308,8 @@ function eventEdit(cid,id){
   '<h2>'+h(c.name)+'</h2>'+place(c.place)+'<input type="hidden" name="call" value="'+cid+'">'+
   (id?input('date','開催日',e.date,'date')+input('chosen','',e.chosen,'hidden'):options)+
   (e.invitees?'<h3>当日の出席者</h3>'+map(e.invitees,j=>checkBox('attended',j,person(j),e.players.includes(j))):'')+
-  '<div id="automatic"></div>'+input('meet','集合時間',e.meet||before(s.start),'time')+
-  pair(input('start','試合開始',e.start||s.start,'time'),input('end','試合終了',e.end||s.end,'time'))+
+  '<div id="automatic"></div>'+input('meet','集合時間',e.meet??before(s.start),'time',e.squads?'':'required')+
+  pair(input('start','試合開始',e.start??s.start,'time',e.squads?'':'required'),input('end','試合終了',e.end??s.end,'time',e.squads?'':'required'))+
   area('comment','変更連絡・コメント',e.comment)+
   '<h2>試合</h2><datalist id="opponents">'+map(opp,v=>'<option value="'+h(v)+'"></option>')+'</datalist>'+
   '<div id="matches">'+map(e.matches||[],match)+'</div>'+btn('addMatch','＋ 試合を追加','wide')+small('対戦表が未定なら、後から追加できます。')+
@@ -327,10 +342,10 @@ const scoreName=i=>i==='own'?'相手オウンゴール':i==='against'?'対戦相
 const scoreLine=s=>map(Object.entries(s).filter(([,n])=>n),([i,n])=>scoreName(i)+' '+n+'点　')||'0 − 0'
 function scoreEdit(id,mid){
  const e=get(d.events,id),m=get(e.matches,mid)
- if(!m)return show('得点登録','<h2>'+h(e.name)+'</h2>'+map(e.matches,x=>btn('score:'+id+':'+x.id,x.start+'　'+h(x.opponent)+'　'+result(x),'wide')))
+ if(!m)return show('得点登録','<h2>'+h(e.name)+'</h2>'+map(e.matches,x=>btn('score:'+id+':'+x.id,(x.team?(x.team==='red'?'赤 ':'青 ')+x.stage:x.start)+'　'+h(x.opponent)+'　'+result(x),'wide')))
  const ids=[...participants(e),'own','against']
  show('得点登録',form('score',id,'<h2>'+h(e.name)+'</h2>'+input('match','',mid,'hidden')+
-  '<div class="summary">ボンバーズ　<b id="sum"></b>　'+h(m.opponent)+'</div>'+
+  '<div class="summary">ボンバーズ'+(m.team?(m.team==='red'?'レッド':'ブルー')+' '+m.stage:'')+'　<b id="sum"></b>　'+h(m.opponent)+'</div>'+
   map(ids,i=>`<div class="counter"><b>${scoreName(i)}</b>${btn('minus','−')}<input type="number" name="${i}" value="${m.score?.[i]||0}" min="0" max="99" inputmode="numeric" required>${btn('plus','＋')}</div>`),'得点確定')+
   '<h2>変更履歴</h2>'+map([...m.history].reverse(),x=>box(h(x.by)+' ・ '+new Date(x.at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+note((x.before?scoreLine(x.before):'未登録')+' → '+scoreLine(x.after)))),'score:'+id)
  sum()

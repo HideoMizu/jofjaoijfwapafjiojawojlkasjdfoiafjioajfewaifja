@@ -49,9 +49,30 @@ export function seed(sample=false){
  const old=makeCall('dec','ボンバーズカップ',['2026-12-19','2026-12-20'],'2026-12-18')
  old.event='cup'
  d.calls.push(old,makeCall('jan','ボンバーズカップ第二回（サンプル）',['2027-01-16','2027-01-17'],'2027-01-12'))
+ // Results transcribed from the 12/19 report. Only named participants are known.
+ const squads=[
+  {id:'red',name:'レッド',block:'A',qualifier:1,place:'優勝',mvp:'p0',mip:'p6'},
+  {id:'blue',name:'ブルー',block:'B',qualifier:2,place:'4位',mvp:'p2',mip:'p9'}
+ ]
+ const game=(team,n,opponent,against,goals,assist=null)=>({
+  id:team+n,team,start:'',stage:n<5?'予選'+n:team==='red'?'決勝':'3位決定戦',
+  opponent,score:{...goals,against},assist,history:[]
+ })
+ const matches=[
+  game('red',1,'ミッキーSC',1,{p3:1,p8:1},{from:'p3',to:'p8'}),
+  game('red',2,'大田クラブ',0,{p8:1,own:1,p5:1,p7:1}),
+  game('red',3,'ミッキーSC',0,{p6:1,p7:1}),
+  game('red',4,'大田クラブ',1,{p5:1}),
+  game('red',5,'山王キッカーズ',0,{p7:1}),
+  game('blue',1,'萩中・羽田',0,{}),
+  game('blue',2,'山王キッカーズ',4,{}),
+  game('blue',3,'萩中・羽田',0,{p2:1,p4:1}),
+  game('blue',4,'山王キッカーズ',0,{}),
+  game('blue',5,'ミッキーSC',4,{})
+ ]
  d.events.push({id:'cup',call:old.id,chosen:'2026-12-19',date:'2026-12-19',finished:true,name:old.name,
-  place:old.place,start:'09:00',end:'15:00',meet:'08:30',players:[],invitees:players,
-  extra:[],replies:{},images:[],one:'',two:'',comment:'終了済み。開催日は12/19で仮置き。出席・対戦結果は未入力です。',matches:[],cancelled:false})
+  place:old.place,start:'',end:'',meet:'',players:players.filter(i=>Number(i.slice(1))<=9),invitees:players,
+  extra:[],replies:{},images:[],one:'',two:'',comment:'',matches,squads,cancelled:false})
  return d
 }
 export function project(d,u,admin){
@@ -147,21 +168,21 @@ export function apply(d,u,b){
   const call=get(d.calls,b.call)
   check(call&&!call.cancelled&&(id?e&&!e.cancelled&&call.event===id:!call.event),'すでに設定済みです')
   const selected=call.slots.find(s=>s.date===b.chosen)
-  check(selected&&range(b)&&time(b.meet)&&b.meet<=b.start,'日時と集合時間を確認してください')
+  check(selected&&((e?.squads&&b.date===e.date&&!b.start&&!b.end&&!b.meet)||(range(b)&&time(b.meet)&&b.meet<=b.start)),'日時と集合時間を確認してください')
   check(e||b.date===selected.date,'候補日から選択してください')
   const players=e?e.players:call.players.filter(i=>call.answers[i]?.[b.chosen]==='○')
   if(e?.invitees&&b.attended){
    check(b.attended.every(i=>e.invitees.includes(i)))
-   check(!e.matches.some(m=>m.score)||JSON.stringify(e.players)===JSON.stringify(b.attended),'得点確定後の出席者は変更できません')
+   check(e.players.every(i=>b.attended.includes(i)||(!e.squads&&!e.matches.some(m=>m.score?.[i]))),'記録のある選手は外せません')
    players.splice(0,players.length,...unique(b.attended))
   }
   const matches=b.matches.map(m=>{
    const old=e&&get(e.matches,m.id)
    check(!m.id||old)
-   check(time(m.start)&&m.start>=b.start&&m.start<=b.end,'各試合はイベント時間内に設定してください')
+   check((old?.stage&&!m.start)||(time(m.start)&&((!b.start&&!b.end)||(m.start>=b.start&&m.start<=b.end))),'各試合はイベント時間内に設定してください')
    const opponent=str(m.opponent)
    check(!old?.score||old.opponent===opponent,'得点確定後の対戦相手は変更できません')
-   return {id:old?.id||uid(),opponent,start:m.start,history:old?.history||[],score:old?.score||null}
+   return {...old,id:old?.id||uid(),opponent,start:m.start,history:old?.history||[],score:old?.score||null}
   }).sort((a,b)=>a.start.localeCompare(b.start))
   check(unique(matches.map(m=>m.id)).length===matches.length)
   check(!e||e.matches.every(m=>!m.score||(get(matches,m.id)&&e.date===b.date)),'得点確定後の日付変更・試合削除はできません')

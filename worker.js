@@ -9,6 +9,7 @@ export async function forecasts(db,d){
  const jobs=new Map()
  for(const e of events){
   const p=get(d.places,e.place),key=[p.lat,p.lng,e.date].join(':')
+  if(!p.lat||!p.lng)continue
   const hit=cache.results.find(r=>r.k===key)
   if(hit){out[e.id]=JSON.parse(hit.data);continue}
   if(!jobs.has(key)&&jobs.size<12)jobs.set(key,{p,date:e.date,ids:[]})
@@ -28,6 +29,16 @@ export async function forecasts(db,d){
  }))
  return out
 }
+async function locate(p){
+ if(p.lat&&p.lng)return
+ try{
+  const r=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(p.address),{signal:AbortSignal.timeout(3500)})
+  if(!r.ok)return
+  const rows=await r.json()
+  const [lng,lat]=rows[0]?.geometry?.coordinates||[]
+  if(Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=20&&lat<=46&&lng>=122&&lng<=154)Object.assign(p,{lat,lng})
+ }catch{} // Address and Maps link remain usable when lookup is unavailable.
+}
 const images=d=>[...d.events,...d.places].flatMap(x=>x.images)
 export default {
  async fetch(req,env){
@@ -41,8 +52,9 @@ export default {
    check(photo?req.method==='GET':req.method==='POST'&&req.headers.get('Origin')===url.origin,'不正なリクエスト',403)
    const token=(req.headers.get('cookie')||'').match(/(?:^|; *)__Host-bbs=([a-f0-9]+)/)?.[1]||''
    // Rotating the lead secret must also invalidate prior administrator sessions.
-   const shared=!!env.FAMILY1_KEY&&env.TEST_FAMILIES===env.FAMILY1_KEY
-   const sessionKey=raw=>hash(JSON.stringify(shared?[raw,env.FAMILY1_KEY,'test']:[raw,env.FAMILY1_KEY||'']))
+   const shared=!!env.INITIAL_PASSWORD
+   const leadKey=env.INITIAL_PASSWORD||env.FAMILY1_KEY
+   const sessionKey=raw=>hash(JSON.stringify(shared?[raw,leadKey,'initial']:[raw,env.FAMILY1_KEY||'','v139']))
    const session=await sessionKey(token)
    if(path==='/api/logout'){
     await stmt('DELETE FROM sessions WHERE token=?',session).run()
@@ -66,7 +78,7 @@ export default {
      check(limit.n<=15,'少し待ってからもう一度お試しください',429)
     }
    }
-   if(login&&(name==='FAMILY1'||first)&&b.pass===env.FAMILY1_KEY){
+   if(login&&(name==='FAMILY1'||first)&&b.pass===leadKey){
     if(!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first())){
      await db.batch(schema.map(q=>db.prepare(q)))
     }
@@ -80,14 +92,15 @@ export default {
    if(path==='/api/login'){
     let matches=d.families.filter(f=>norm(f.name)===name)
     if(!matches.length&&base)matches=d.families.filter(f=>norm(f.name).replace(/FAMILY$/,'').trim()===base)
-    if(shared&&!matches.length&&base)matches=d.families.filter(f=>f.name===f.id&&norm(d.members.find(m=>m.family===f.id)?.name)===base)
+    if(!matches.length&&base)matches=d.families.filter(f=>f.name===f.id&&norm(d.members.find(m=>m.family===f.id)?.name)===base)
     u=matches.length===1?matches[0]:null
     const lead=get(d.families,'FAMILY1')
     const setup=first&&!matches.length&&!d.rosterLoaded&&lead.name===lead.id
     if(setup)u=lead
-    const secret=u&&(shared?env.FAMILY1_KEY:u.hash||env[u.id+'_KEY'])
+    const personal=u?.hash&&(!shared||u.individual===true)
+    const secret=u&&(personal?u.hash:shared?leadKey:env[u.id+'_KEY'])
     const good=u&&secret&&
-      (!shared&&u.hash?await hash(b.pass)===u.hash:b.pass===secret)
+      (personal?await hash(b.pass)===u.hash:b.pass===secret)
     check(good,'家族名またはパスワードを確認してください',401)
     if(setup){
      lead.name=base+'FAMILY'
@@ -102,6 +115,11 @@ export default {
     const s=await stmt('SELECT family FROM sessions WHERE token=? AND expires>?',session,Date.now()).first()
     u=get(d.families,s?.family)
     check(u,'ログインしてください',401)
+   }
+   if(!login&&path==='/api/read'){
+    const expiry=Date.now()+2592000000
+    await stmt('UPDATE sessions SET expires=? WHERE token=? AND expires>?',expiry,session,Date.now()).run()
+    headers={'Set-Cookie':cookie(token)}
    }
    const admin=u.admin&&b.adminMode===true
    if(photo){
@@ -128,26 +146,31 @@ export default {
     const conflict='他の端末から更新されました。再読込して入力し直してください'
     check(row.rev===b.rev,conflict,409)
     if(b.action==='issue'){
-     check(!shared,'テスト中は個別発行できません')
-     check(admin&&u.id==='FAMILY1'&&b.id!==u.id,'代表管理者専用です',403)
+     check(admin&&u.id==='FAMILY1'&&(shared||b.id!==u.id),'代表管理者専用です',403)
      const family=get(d.families,b.id)
      check(family)
      issued=uid()+uid()
      family.hash=await hash(issued)
+     family.individual=true
     }else apply(d,u,b)
-    if(b.action==='family'&&!shared){
+    if(b.action==='family'){
      issued=uid()+uid()
      d.families.at(-1).hash=await hash(issued)
+     d.families.at(-1).individual=true
     }
     if(['place','event'].includes(b.action))for(const i of b.images)check(await stmt('SELECT id FROM photos WHERE id=?',i).first(),'画像を添付し直してください')
+    if(b.action==='place')await locate(b.id?get(d.places,b.id):d.places.at(-1))
     const body=JSON.stringify(d)
     check(new TextEncoder().encode(body).length<1900000,'容量上限です')
     check((await stmt('UPDATE club SET rev=rev+1,body=? WHERE id=1 AND rev=?',body,row.rev).run()).meta.changes,conflict,409)
-    if(b.action==='issue')await stmt('DELETE FROM sessions WHERE family=?',b.id).run()
+    if(b.action==='issue'){
+     await stmt('DELETE FROM sessions WHERE family=?',b.id).run()
+     if(b.id===u.id)headers={'Set-Cookie':cookie('')}
+    }
     row.rev++
    }
    const team=project(d,u,admin)
-   team.sharedTest=shared
+   team.sharedTest=shared&&admin
    if(admin)team.rank=ranking(d,fy(today()))
    if(path!=='/api/update')team.weather=await forecasts(db,d).catch(()=>({}))
    return reply({team,rev:row.rev,issued},200,headers)

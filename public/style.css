@@ -189,3 +189,12 @@ h3{font-size:14px;margin:14px 0 5px}
 .parent{font-weight:400;color:#576479;font-size:12px}
 #previews button{display:grid;justify-items:center;padding:6px;background:white;border:1px solid #ddd;font-size:12px}
 .match .line label{min-width:0}
+
+.manage{margin-top:20px;background:white;border:1px solid var(--border);border-radius:12px;padding:0 10px}
+.manage summary{padding:13px 3px;font-weight:700;font-size:15px;color:#202534}
+.manage .bottom{margin:0 0 10px}
+.manage button{font-size:14px}
+.players{background:white;border-radius:10px;overflow:hidden;margin:8px 0 18px}
+.playerRow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;text-align:left;width:100%;gap:7px;min-height:36px;padding:6px;border-radius:0;border-bottom:1px solid var(--border);font-size:14px}
+.playerRow strong{font-size:12px;color:#9d1229;background:#fff0f2;padding:2px 5px;border-radius:5px}
+#copyText{margin:12px 0;width:100%;font-size:16px;line-height:1.55}

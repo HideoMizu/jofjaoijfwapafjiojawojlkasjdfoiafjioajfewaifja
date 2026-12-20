@@ -46,6 +46,17 @@ for(const a of ['call','member','list','template','template:notice','template:op
 }
 await click('list')
 assert(modal.innerHTML.includes('(選手01Family)'))
+assert(modal.innerHTML.indexOf('member:p1"')<modal.innerHTML.indexOf('member:p0"'))
+await click('place')
+assert(!/緯度|経度|座標/.test(modal.innerHTML))
+await click('copy:jan')
+assert(modal.innerHTML.includes('回答期限')&&modal.innerHTML.includes('sendCopy'))
+await click('event:jan')
+assert(modal.innerHTML.includes('ユニフォームを選んで追記'))
+d.templates.push({id:'kit',kind:'uniform',name:'赤',one:'黒パンツ'})
+const uniform={value:'追記前'}
+listeners.change({target:{name:'uniformPick',value:'kit',form:{elements:{uniform}}}})
+assert.equal(uniform.value,'追記前'+String.fromCharCode(10)+'赤'+String.fromCharCode(10)+'黒パンツ')
 modal.close()
 await click('user')
 assert(root.innerHTML.includes('(選手01・選手02)'))

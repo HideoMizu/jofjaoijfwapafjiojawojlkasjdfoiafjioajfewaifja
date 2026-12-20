@@ -15,7 +15,7 @@ import {apply,seed,project,grade,fy,today,participants,ranking,total} from './pu
 sql.exec(readFileSync('schema.sql','utf8'))
 env.FAMILY2_KEY=crypto.randomUUID()
 let weatherCalls=0
-globalThis.fetch=async()=>{weatherCalls++;return Response.json({daily:{weather_code:[1],temperature_2m_max:[10],temperature_2m_min:[4]}})}
+globalThis.fetch=async url=>{if(url.includes('address-search'))return Response.json([{geometry:{coordinates:[139,35]}}]);weatherCalls++;return Response.json({daily:{weather_code:[1],temperature_2m_max:[10],temperature_2m_min:[4]}})}
 let rev=0,team,auth=''
 async function api(path,b={},status=200){
  const origin='https://bbs.test'
@@ -34,7 +34,7 @@ assert.equal(team.members.length,19)
 const admin=auth
 const img=new Uint8Array([255,216,255,2])
 const {id:photo}=await api('upload',img)
-await api('update',{action:'place',name:'多摩川',address:'東京',lat:35,lng:139,images:[photo]})
+await api('update',{action:'place',name:'多摩川',address:'東京',images:[photo]})
 const place=team.places.at(-1).id
 const slots=[0,1].map(n=>({date:today(n),start:'09:00',end:'14:00'}))
 const call={action:'call',name:'親善試合',place,players:['p0','p1'],need:8,deadline:today(),slots}
@@ -78,7 +78,7 @@ await api('update',{...b,score:{p0:2,p2:1,own:1,against:3}})
 assert.equal(total(team.events[0].matches[0].score),4)
 assert.deepEqual(team.rank,[['p0',2],['p2',1]])
 assert.equal(team.events[0].matches[0].history[1].before.p0,0)
-await api('update',{action:'place',id:place,name:'多摩川',address:'東京',lat:35,lng:139,images:[],hideAerial:true})
+await api('update',{action:'place',id:place,name:'多摩川',address:'東京',images:[],hideAerial:true})
 assert.deepEqual(team.places.at(-1).images,[])
 assert(team.places.at(-1).hideAerial)
 assert.deepEqual(await api('image/'+photo),img)
@@ -141,8 +141,8 @@ for(let n=1;n<=16;n++){
 }
 console.log('Short sign-in, rotation and throttling passed')
 
-env.TEST_FAMILIES='a'
-env.FAMILY1_KEY='a'
+env.INITIAL_PASSWORD='a'
+sql.exec("UPDATE club SET body=json_remove(body,'$.families[1].individual')")
 for(const j of [0,...Array.from({length:17},(_,i)=>i+2)]){
  await api('login',{family:'テスト'+j,pass:'a'})
  assert.equal(team.me.id,'FAMILY'+(j||1))
@@ -153,7 +153,17 @@ await api('login',{family:'テスト3',pass:'a'})
 await api('read',{adminMode:false})
 assert.equal(team.me.id,'FAMILY3')
 assert(!team.families)
-env.FAMILY1_KEY=crypto.randomUUID()
+const previous=auth
+await api('login',{family:'テスト0',pass:'a'})
+const {issued:fresh}=await api('update',{action:'issue',id:'FAMILY3'})
+auth=previous
+await api('read',{},401)
+await api('login',{family:'テスト3',pass:'a'},401)
+await api('login',{family:'テスト3',pass:fresh})
+sql.exec('UPDATE sessions SET expires='+(Date.now()+50000))
+await api('read')
+assert(sql.prepare('SELECT max(expires) AS n FROM sessions').get().n>Date.now()+29*86400000)
+delete env.INITIAL_PASSWORD
 await api('read',{},401)
 await api('login',{family:'テスト3',pass:'a'},401)
 console.log('18 test families, roles and disabling shared test access passed')

@@ -164,9 +164,11 @@ export function apply(d,u,b){
   return
  }
  if(action==='place'){
-  const lat=Number(b.lat),lng=Number(b.lng)
-  check(lat>=20&&lat<=46&&lng>=122&&lng<=154,'会場の緯度経度を確認してください')
-  return put(d.places,{name:str(b.name),address:str(b.address,250),lat,lng,hideAerial:b.hideAerial===true,images:media(b.images)})
+  const address=str(b.address,250),old=get(d.places,id)
+  const same=old?.address===address
+  const {lat=null,lng=null}=same?old:d.places.find(x=>x.address===address&&x.lat)||{}
+  const ref=old&&!same?{official:'',source:'',info:''}:{}
+  return put(d.places,{name:str(b.name),address,lat,lng,...ref,hideAerial:b.hideAerial===true,images:media(b.images)})
  }
  if(action==='template'){
   const kind=b.kind||'notice'

@@ -49,9 +49,13 @@ await api('image/'+photo,{},404)
 await api('update',call,403)
 await api('update',{action:'answer',id,answers:{p0:{}}},403)
 auth=admin
-const event={action:'event',call:id,chosen:today(),...slots[0],meet:'08:30',one:'靴',two:'水',comment:'',matches:[],images:[photo]}
+for(const kind of ['notice','opponent','uniform'])await api('update',{action:'template',kind,name:'sample '+kind,one:'red'})
+assert.deepEqual(team.templates.map(t=>t.kind),['notice','opponent','uniform'])
+await api('update',{action:'template',kind:'missing',name:'bad'},400)
+const event={action:'event',uniform:'赤・黒・赤',call:id,chosen:today(),...slots[0],meet:'08:30',one:'靴',two:'水',comment:'',matches:[],images:[photo]}
 await api('update',event)
 await api('update',event,400)
+assert.equal(team.events[0].uniform,'赤・黒・赤')
 const eid=team.events[0].id
 assert.deepEqual(team.events[0].players,['p0'])
 await api('update',{action:'invite',id:eid,players:['p2']})
@@ -74,6 +78,10 @@ await api('update',{...b,score:{p0:2,p2:1,own:1,against:3}})
 assert.equal(total(team.events[0].matches[0].score),4)
 assert.deepEqual(team.rank,[['p0',2],['p2',1]])
 assert.equal(team.events[0].matches[0].history[1].before.p0,0)
+await api('update',{action:'place',id:place,name:'多摩川',address:'東京',lat:35,lng:139,images:[],hideAerial:true})
+assert.deepEqual(team.places.at(-1).images,[])
+assert(team.places.at(-1).hideAerial)
+assert.deepEqual(await api('image/'+photo),img)
 await api('update',{action:'cancel',id:eid,comment:'中止'})
 assert.equal(team.rank.length,0)
 await api('logout')
@@ -132,3 +140,20 @@ for(let n=1;n<=16;n++){
  assert.equal(r.status,n<=15?401:429)
 }
 console.log('Short sign-in, rotation and throttling passed')
+
+env.TEST_FAMILIES='a'
+env.FAMILY1_KEY='a'
+for(const j of [0,...Array.from({length:17},(_,i)=>i+2)]){
+ await api('login',{family:'テスト'+j,pass:'a'})
+ assert.equal(team.me.id,'FAMILY'+(j||1))
+ assert.equal(team.me.admin,j===0||j===3)
+}
+await api('login',{family:'テスト3',pass:'A'},401)
+await api('login',{family:'テスト3',pass:'a'})
+await api('read',{adminMode:false})
+assert.equal(team.me.id,'FAMILY3')
+assert(!team.families)
+env.FAMILY1_KEY=crypto.randomUUID()
+await api('read',{},401)
+await api('login',{family:'テスト3',pass:'a'},401)
+console.log('18 test families, roles and disabling shared test access passed')

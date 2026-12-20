@@ -5,7 +5,7 @@ assets={}
 for p in public.iterdir():
     assets['/'+p.name]=[mimetypes.guess_type(p.name)[0] or 'application/octet-stream',base64.b64encode(p.read_bytes()).decode()]
 worker=Path('worker.js').read_text().split('\n',1)[1].replace('return env.ASSETS.fetch(req)','return staticPage(path)')
-Path('dashboard.mjs').write_text('// Bombers v13.7 | Cloudflare dashboard build\n'+(public/'core.js').read_text().replace('export ','')+'\n'+worker.replace('export async function forecasts','async function forecasts')+"""
+Path('dashboard.mjs').write_text('// Bombers v13.8 | Cloudflare dashboard build\n'+(public/'core.js').read_text().replace('export ','')+'\n'+worker.replace('export async function forecasts','async function forecasts')+"""
 function staticPage(path){
  const asset=assets[path==='/'?'/index.html':path]
  if(!asset)return new Response('Not found',{status:404})

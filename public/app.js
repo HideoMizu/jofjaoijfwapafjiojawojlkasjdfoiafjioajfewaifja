@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=137'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=138'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -138,8 +138,11 @@ function alerts(){
  }
  return rows.length?'<aside>'+rows.join('')+'</aside>':empty('✓　現在、要対応の項目はありません')
 }
+const familyLabel=name=>h(String(name||'').replace(/family$/i,'Family'))
 function header(){
- return `<header><div class="bar">${logo}${btn('profile',h(d.me.name)+' ▾','profile')}
+ const kids=admin?'':d.members.filter(m=>m.family===d.me.id&&m.status==='在籍').map(m=>person(m.id)).join('・')
+ const profile=familyLabel(d.me.name)+(kids?'<span class="kids">('+kids+')</span>':'')
+ return `<header><div class="bar">${logo}${btn('profile',profile+' ▾','profile')}
  ${d.me.admin?btn(admin?'user':'admin',admin?'利用者画面へ':'管理者画面へ'):''}${btn('help','HELP','help')}${btn('refresh',icon('refresh')+'<span class="sr">更新</span>')}</div>
  ${admin?`<div class="menu">${map([['call','招集'],['list','選手一覧'],['rank','得点ランキング']],([a,s])=>btn(a,icon(a)+s))}</div>`:''}</header>`
 }
@@ -192,13 +195,13 @@ function render(){
  const list=openCalls().sort((a,b)=>a.deadline.localeCompare(b.deadline))
  const events=[...d.events].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))
  const closed=d.calls.filter(c=>c.event||c.cancelled)
- root.innerHTML=header()+'<main><h2 class="alertTitle">アラート</h2>'+alerts()+
+ root.innerHTML=header()+'<main>'+(d.sharedTest?small('テスト中 ・ 全家庭が共通パスワードを使用中'):'')+'<h2 class="alertTitle">アラート</h2>'+alerts()+
   '<h2>招集<i>'+list.length+'</i></h2>'+(list.length?callTable(list):empty('招集なし'))+
   '<h2>確定済みイベント</h2>'+eventTable(events.filter(e=>!finished(e)))+
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
-  (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.7</footer></main>'
+  (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレ')+'</div>':'')+
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.8</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -216,7 +219,7 @@ function option(s,c){
  return `<b>${dt(s.date)}</b> <strong class="${n>=c.need?'ok':'warn'}">${n}名 OK　${n>=c.need?'必要人数達成':'あと'+(c.need-n)+'名'}</strong>`
 }
 function aerial(p){
- if(!p.lat||!p.lng)return ''
+ if(p.hideAerial||!p.lat||!p.lng)return ''
  const n=2**17,x=n*(p.lng+180)/360,y=n*(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2
  let tiles=''
  for(let i=Math.floor(x-1);i<=Math.floor(x+1);i++)for(let j=Math.floor(y-.56);j<=Math.floor(y+.56);j++)
@@ -266,7 +269,7 @@ function eventDetail(e){
   else if(extras(e).length&&!finished(e))commands=btn('reply:'+id,'追加回答','red')
  }
  return '<div class="sub">'+btn('venue:'+p.id,place(p.id)+' ›','link')+e.date+'</div>'+
-  (e.start?pair('集合 '+e.meet,'試合 '+e.start+'〜'+e.end):'')+note(e.comment)+
+  (e.start?pair('集合 '+e.meet,'試合 '+e.start+'〜'+e.end):'')+note(e.comment)+(e.uniform?'<h3>ユニフォーム</h3>'+note(e.uniform):'')+
   (e.squads?cupResults(e):'<h3>試合・得点</h3>'+(map(e.matches,m=>line(m.start+'　'+h(m.opponent),'<b>'+(m.score?result(m):'未登録')+'</b>')+(m.score?small(scoreLine(m.score)):''))||small(finished(e)?'結果待ち':'対戦表は後日掲載')))+
   (e.squads?'<h3>結果から確認できた参加者</h3>':'<h3>参加メンバー</h3>')+(e.finished&&!e.players.length?'出席未入力':roster(participants(e)))+
   (admin&&e.extra.length?'<h3>追加招集</h3>'+map(e.extra,i=>line(person(i),e.replies[i]||'未回答')):'')+
@@ -294,10 +297,12 @@ function photoInput(x){
  return label('画像資料（5枚まで）','<input type="file" accept="image/*" multiple id="files">')+'<div id="previews"></div>'
 }
 function previews(){
- $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付">外す'))
+ $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付"><span class="danger">画像を削除</span>'))
 }
+const byKind=k=>d.templates.filter(t=>(t.kind||'notice')===k)
 function match(m={}){
- return '<fieldset class="match" data-key="'+(m.id||'')+'">'+line(input('kick',m.stage?(m.team==='red'?'赤 ':'青 ')+m.stage:'開始',m.start??($('#edit [name=start]')?.value||'09:00'),'time',m.stage?'':'required'),input('opponent','対戦相手',m.opponent,'text','required list="opponents"'),m.score?'確定済':btn('drop','×'))+'</fieldset>'
+ return '<fieldset class="match" data-key="'+(m.id||'')+'">'+line(input('kick',m.stage?(m.team==='red'?'赤 ':'青 ')+m.stage:'開始',m.start??($('#edit [name=start]')?.value||'09:00'),'time',m.stage?'':'required'),input('opponent','対戦相手',m.opponent,'text','required list="opponents"'),m.score?'確定済':btn('drop','×'))+
+ (!m.score&&byKind('opponent').length?select('opponentPick','対戦相手テンプレ',byKind('opponent'),'','一覧から選ぶ'):'')+'</fieldset>'
 }
 function eventEdit(cid,id){
  const c=get(d.calls,cid),e=get(d.events,id)||{}
@@ -314,7 +319,8 @@ function eventEdit(cid,id){
   area('comment','変更連絡・コメント',e.comment)+
   '<h2>試合</h2><datalist id="opponents">'+map(opp,v=>'<option value="'+h(v)+'"></option>')+'</datalist>'+
   '<div id="matches">'+map(e.matches||[],match)+'</div>'+btn('addMatch','＋ 試合を追加','wide')+small('対戦表が未定なら、後から追加できます。')+
-  select('template','試合注意テンプレ',d.templates,'','直接入力')+area('one','注意事項 1',e.one)+area('two','注意事項 2',e.two)+photoInput(e),id?'変更を保存':'イベントを確定')+
+  select('uniformPick','ユニフォームテンプレ',byKind('uniform'),'','直接入力')+area('uniform','ユニフォーム',e.uniform)+
+  select('template','試合注意テンプレ',byKind('notice'),'','直接入力')+area('one','注意事項 1',e.one)+area('two','注意事項 2',e.two)+photoInput(e),id?'変更を保存':'イベントを確定')+
   (id?btn('cancel:'+id,'イベントを取り消す','wide danger'):''))
  previews()
  $('#automatic').innerHTML=roster(id?participants(e):c.players.filter(i=>c.answers[i]?.[s.date]==='○'))
@@ -323,15 +329,19 @@ function before(t){
  const n=Math.max(0,Number(t.slice(0,2))*60+Number(t.slice(3))-30)
  return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 }
-function directory(type,id){
- const data=type==='place'?d.places:d.templates,x=get(data,id)||{}
- const fields=type==='place'?input('name','場所名',x.name)+input('address','住所',x.address)+
+const kindLabels={notice:'試合注意',opponent:'対戦相手',uniform:'ユニフォーム'}
+function directory(type,id,kind='notice'){
+ const loc=type==='place',data=loc?d.places:byKind(kind),x=get(data,id)||{}
+ const fields=loc?input('name','場所名',x.name)+input('address','住所',x.address)+
  pair(input('lat','緯度',x.lat,'number','step="any" required'),input('lng','経度',x.lng,'number','step="any" required'))+
- btn('here','現在地の座標を使う')+small('会場にいるときだけ使用。天気予報に使います。')+photoInput(x)+(id?venue(x):''):
- input('name','タイトル',x.name)+area('one','注意事項 1',x.one)+area('two','注意事項 2',x.two)
- show(type==='place'?'場所の登録':'試合注意テンプレ',form(type,id,fields)+
- '<h2>登録済み</h2>'+map(data,x=>btn(type+':'+x.id,h(x.name)+' ›','wide'))+(id?btn(type,'＋ 新規登録','wide'):''))
- if(type==='place')previews()
+ btn('here','現在地の座標を使う')+small('会場にいるときだけ使用。天気予報に使います。')+photoInput(x)+small('画像の削除は保存すると反映されます。')+
+ checkBox('hideAerial','1','周辺の航空写真を非表示にする',!!x.hideAerial)+(id?venue({...x,images:[]}):''):
+ input('kind','',kind,'hidden')+input('name',kind==='opponent'?'対戦相手名':kind==='uniform'?'ユニフォーム名':'タイトル',x.name)+
+ (kind==='notice'?area('one','注意事項 1',x.one)+area('two','注意事項 2',x.two):kind==='uniform'?area('one','シャツ・パンツ・ソックスなど',x.one):'')
+ const target=loc?'place':'template:'+kind
+ show(loc?'場所の登録':kindLabels[kind]+'テンプレ',form(type,id,fields)+
+ '<h2>登録済み</h2>'+map(data,x=>btn(target+':'+x.id,h(x.name)+' ›','wide'))+(id?btn(target,'＋ 新規登録','wide'):''),loc?'':'template')
+ if(loc)previews()
 }
 function memberEdit(id){
  const m=get(d.members,id)||{}
@@ -379,6 +389,9 @@ const helpText={
  '選手一覧':'行を押すと学年や家族を変更できます。体験版の名簿読込はこの端末内だけに適用されます。',
  '場所の登録':'下の登録済み会場を押して編集します。住所から地図を開けます。緯度・経度は周辺写真と予報に使います。',
  '場所の詳細':'住所でGoogleマップを開きます。航空写真は代表地点付近です。集合場所は管理者の案内を確認してください。',
+ 'テンプレ':'試合注意・対戦相手・ユニフォームを登録すると、イベント設定と試合設定から選べます。',
+ '対戦相手テンプレ':'チーム名を登録し、試合ごとに対戦相手テンプレから選びます。直接入力もできます。',
+ 'ユニフォームテンプレ':'名前と色・着用方法を登録し、イベント設定で選びます。利用者にはイベント詳細に表示されます。',
  '試合注意テンプレ':'タイトルと注意事項を2つまで登録します。試合設定で選ぶと文章がコピーされます。登録済みイベントには変更が反映されません。',
  '得点登録':'試合ごとに各選手と相手の得点を入力します。0対0でも確定してください。修正は再度確定し、変更履歴に残します。',
  '年度得点ランキング':'4月〜翌3月の確定済みの個人得点です。相手の得点とオウンゴールは含みません。',
@@ -415,8 +428,8 @@ function trial(){
 }
 function rosterImport(){
  if(!demo&&admin){
-  const setup=d.rosterLoaded?'':'<details class="import" open><summary>初期名簿をDBに登録</summary><p>19人・18家族、12月の大会結果、1月のサンプル招集を一度だけ登録します。</p><input type="file" id="import" accept=".json,application/json"></details>'
-  return setup+(d.me.id==='FAMILY1'?btn('keys','家族のログイン情報を発行','wide'):'')
+  const setup=d.rosterLoaded?'':'<details class="import" open><summary>初期名簿をDBに登録</summary><p>19人・18家族、12月の大会結果、1月のサンプル招集を一度だけ登録します。</p><input type="file" id="import" accept=".json,application/json"><details><summary>名簿を貼り付ける</summary><p>初期名簿の順に1行1人で19人分を入力します。</p><textarea id="initialNames" rows="6" aria-label="初期名簿"></textarea><button type="button" data-action="importNames" class="wide">名簿を確認</button></details></details>'
+  return setup+(d.sharedTest?small('テスト用の共通パスワードでログインできます。'):d.me.id==='FAMILY1'?btn('keys','家族のログイン情報を発行','wide'):'')
  }
  return offline?'<details class="import"'+(!d&&!storage.get("names19")?" open":"")+'><summary>'+(storage.get("names19")?"名簿設定（読込済み）":"ひらがな名簿を読み込む")+'</summary><p>専用JSONを選択。このブラウザに名前だけ保存します。共有端末では使わないでください。</p><input type="file" id="import" accept=".json,application/json">'+btn('forget','この端末の名簿を解除','wide')+'</details>':''
 }
@@ -465,13 +478,23 @@ async function click(action,el){
   case 'close':return modal.close()
   case 'call':return callEdit(i)
   case 'member':return memberEdit(i)
+  case 'importNames':{
+   const names=$('#initialNames').value.split(/\r?\n/).map(n=>n.trim()).filter(Boolean)
+   if(names.length!==19)throw Error('初期名簿は19人分が必要です')
+   if(await ask(names.join('・')+' の19人と大会結果を共有DBに登録しますか？')){
+    await save({action:'roster',names})
+    await click('list')
+   }
+   return
+  }
   case 'keys':return show('家族別パスワード',map(d.families.filter(x=>x.id!=='FAMILY1'),x=>btn('issue:'+x.id,h(x.name),'wide')))
   case 'issue':
    if(await ask(get(d.families,i).name+' のパスワードを発行しますか？ 以前のパスワードとログインは無効になります。'))return save({action:'issue',id:i})
    return
   case 'family':return show('家族グループ',form('family','',input('name','家族名（ログインに使用）')+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>名字の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name),'wide')))
   case 'rename':return show('名字の変更',form('rename',i,input('name','名字・表示名',get(d.families,i).name)))
-  case 'place':case 'template':return directory(a,i)
+  case 'place':return directory(a,i)
+  case 'template':return i?directory(a,v,i):show('テンプレ',map(Object.entries(kindLabels),([key,title])=>btn('template:'+key,title+' ›','wide')))
   case 'here':
    return navigator.geolocation.getCurrentPosition(p=>{
     if($('#edit')?.dataset.kind==='place'){
@@ -480,7 +503,7 @@ async function click(action,el){
     }
    },()=>toast('位置情報を取得できませんでした'))
   case 'list':return show('選手一覧',rosterImport()+btn('member','＋ 選手登録','wide')+map(d.members,m=>btn('member:'+m.id,
-   line(person(m.id),h(get(d.families,m.family)?.name)+'　'+(m.birth?'約'+age(m.birth)+'歳':'—')+'　'+gradeText(m)+'　'+m.status),'wide')))
+   line('<b>'+person(m.id)+'<span class="parent">('+familyLabel(get(d.families,m.family)?.name)+')</span></b>',(m.birth?'約'+age(m.birth)+'歳':'—')+'　'+gradeText(m)+'　'+m.status),'wide')))
   case 'rank':return show('年度得点ランキング','<h2>'+fy(today())+'年度</h2>'+small('4月から翌年3月まで ・ 自軍選手のみ')+
    (map(d.rank,([i,n],j)=>box(line((d.rank.findIndex(x=>x[1]===n)+1)+'位　'+person(i),'<b>'+n+' 点</b>')))||empty('得点記録なし')))
   case 'grade':{
@@ -546,6 +569,14 @@ document.addEventListener('change',e=>{
   if(d){sample();modal.close();render();await click("list")}else render()
   toast(storage.get('names19')?'この端末に名簿を保存しました':'今回のみ読み込みました')
  })
+ if(x.name==='opponentPick'||x.name==='uniformPick'){
+  const t=get(d.templates,x.value)
+  if(!t)return
+  if(x.name==='opponentPick')x.closest('.match').querySelector('[name=opponent]').value=t.name
+  else f.elements.uniform.value=[t.name,t.one].filter(Boolean).join('\n')
+  return
+ }
+ if(x.name==='hideAerial'){for(const img of all('#edit .sky,#edit .credit'))img.hidden=x.checked;return}
  if(x.name==='template'){
   const t=get(d.templates,x.value)
   if(t){f.elements.one.value=t.one;f.elements.two.value=t.two}
@@ -596,6 +627,7 @@ async function processForm(f){
    const c=get(d.calls,id)
    for(const i of c.players)b.answers[i]=Object.fromEntries(c.slots.map(s=>[s.date,fields[i+'_'+s.date]]))
   }
+  if(action==='place')b.hideAerial=fd.has('hideAerial')
   if(action==='event'||action==='place')b.images=attachments
   if(action==='event'){
    if(!id)b.date=b.chosen

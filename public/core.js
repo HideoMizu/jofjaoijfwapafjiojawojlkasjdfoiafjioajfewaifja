@@ -166,9 +166,14 @@ export function apply(d,u,b){
  if(action==='place'){
   const lat=Number(b.lat),lng=Number(b.lng)
   check(lat>=20&&lat<=46&&lng>=122&&lng<=154,'会場の緯度経度を確認してください')
-  return put(d.places,{name:str(b.name),address:str(b.address,250),lat,lng,images:media(b.images)})
+  return put(d.places,{name:str(b.name),address:str(b.address,250),lat,lng,hideAerial:b.hideAerial===true,images:media(b.images)})
  }
- if(action==='template')return put(d.templates,{name:str(b.name),one:str(b.one,2000,true),two:str(b.two,2000,true)})
+ if(action==='template'){
+  const kind=b.kind||'notice'
+  check(['notice','opponent','uniform'].includes(kind))
+  check(!id||(get(d.templates,id)?.kind||'notice')===kind)
+  return put(d.templates,{kind,name:str(b.name),one:str(b.one??'',2000,true),two:str(b.two??'',2000,true)})
+ }
  if(action==='call'){
   check(!id||c&&!c.event&&!c.cancelled)
   check(get(d.places,b.place)&&date(b.deadline),'会場と回答期限を指定してください')
@@ -212,7 +217,7 @@ export function apply(d,u,b){
   check(unique(matches.map(m=>m.id)).length===matches.length)
   check(!e||e.matches.every(m=>!m.score||(get(matches,m.id)&&e.date===b.date)),'得点確定後の日付変更・試合削除はできません')
   const row={name:call.name,call:call.id,chosen:e?.chosen||b.chosen,place:call.place,players,date:b.date,start:b.start,end:b.end,meet:b.meet,
-   comment:str(b.comment,1500,true),one:str(b.one,2000,true),two:str(b.two,2000,true),matches,images:media(b.images)}
+   comment:str(b.comment,1500,true),uniform:str(b.uniform??e?.uniform??'',2000,true),one:str(b.one,2000,true),two:str(b.two,2000,true),matches,images:media(b.images)}
   if(e)Object.assign(e,row)
   else {call.event=uid();d.events.push({...row,id:call.event,extra:[],replies:{},cancelled:false})}
   return

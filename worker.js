@@ -41,7 +41,8 @@ export default {
    check(photo?req.method==='GET':req.method==='POST'&&req.headers.get('Origin')===url.origin,'不正なリクエスト',403)
    const token=(req.headers.get('cookie')||'').match(/(?:^|; *)__Host-bbs=([a-f0-9]+)/)?.[1]||''
    // Rotating the lead secret must also invalidate prior administrator sessions.
-   const sessionKey=raw=>hash(JSON.stringify([raw,env.FAMILY1_KEY||'']))
+   const shared=!!env.FAMILY1_KEY&&env.TEST_FAMILIES===env.FAMILY1_KEY
+   const sessionKey=raw=>hash(JSON.stringify(shared?[raw,env.FAMILY1_KEY,'test']:[raw,env.FAMILY1_KEY||'']))
    const session=await sessionKey(token)
    if(path==='/api/logout'){
     await stmt('DELETE FROM sessions WHERE token=?',session).run()
@@ -83,9 +84,9 @@ export default {
     const lead=get(d.families,'FAMILY1')
     const setup=first&&!matches.length&&!d.rosterLoaded&&lead.name===lead.id
     if(setup)u=lead
-    const secret=u&&(u.hash||env[u.id+'_KEY'])
+    const secret=u&&(shared?env.FAMILY1_KEY:u.hash||env[u.id+'_KEY'])
     const good=u&&secret&&
-      (u.hash?await hash(b.pass)===u.hash:b.pass===secret)
+      (!shared&&u.hash?await hash(b.pass)===u.hash:b.pass===secret)
     check(good,'家族名またはパスワードを確認してください',401)
     if(setup){
      lead.name=base+'FAMILY'
@@ -126,13 +127,14 @@ export default {
     const conflict='他の端末から更新されました。再読込して入力し直してください'
     check(row.rev===b.rev,conflict,409)
     if(b.action==='issue'){
+     check(!shared,'テスト中は個別発行できません')
      check(admin&&u.id==='FAMILY1'&&b.id!==u.id,'代表管理者専用です',403)
      const family=get(d.families,b.id)
      check(family)
      issued=uid()+uid()
      family.hash=await hash(issued)
     }else apply(d,u,b)
-    if(b.action==='family'){
+    if(b.action==='family'&&!shared){
      issued=uid()+uid()
      d.families.at(-1).hash=await hash(issued)
     }
@@ -144,6 +146,7 @@ export default {
     row.rev++
    }
    const team=project(d,u,admin)
+   team.sharedTest=shared
    if(admin)team.rank=ranking(d,fy(today()))
    if(path!=='/api/update')team.weather=await forecasts(db,d).catch(()=>({}))
    return reply({team,rev:row.rev,issued},200,headers)

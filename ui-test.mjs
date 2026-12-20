@@ -39,12 +39,16 @@ assert.equal(d.rank.reduce((sum,[i,n])=>sum+n,0),11)
 assert.deepEqual(d.rank[0],['p7',3])
 assert(content('e','cup').includes('変更'))
 assert(content('c','jan').includes('イベント設定'))
-for(const a of ['call','member','list','template','place','rank','event:jan','event:dec:cup','venue:second']){
+for(const a of ['call','member','list','template','template:notice','template:opponent','template:uniform','place','rank','event:jan','event:dec:cup','venue:second']){
  await click(a)
  assert(modal.innerHTML.includes('HELP'),a)
  modal.close()
 }
+await click('list')
+assert(modal.innerHTML.includes('(FAMILY1)'))
+modal.close()
 await click('user')
+assert(root.innerHTML.includes('(選手01・選手02)'))
 assert(!root.innerHTML.includes('ランキング'))
 assert(!content('e','cup').includes('data-action="event:'))
 const html=content('c','jan')

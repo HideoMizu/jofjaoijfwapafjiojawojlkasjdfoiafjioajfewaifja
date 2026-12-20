@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=132'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=1321'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')

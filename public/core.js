@@ -67,7 +67,7 @@ export function project(d,u,admin){
    matches:e.matches.map(({history,...m})=>m)}))
  const places=d.places.filter(p=>[...calls,...events].some(x=>x.place===p.id))
  const visible=new Set(events.flatMap(participants))
- return {me,calls,events,places,members:d.members.filter(m=>mine(m)||visible.has(m.id)).map(m=>mine(m)?m:{id:m.id,name:m.name})}
+ return {me,calls,events,places,members:d.members.filter(m=>mine(m.id)||visible.has(m.id)).map(m=>mine(m.id)?m:{id:m.id,name:m.name})}
 }
 export function apply(d,u,b){
  const {action,id}=b, c=get(d.calls,id),e=get(d.events,id)

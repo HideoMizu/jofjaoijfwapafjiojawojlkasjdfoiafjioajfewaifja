@@ -8,7 +8,9 @@ export async function forecasts(db,d){
  const cache=await db.prepare('SELECT * FROM forecast WHERE stamp=?').bind(day).all()
  const jobs=new Map()
  for(const e of events){
-  const p=get(d.places,e.place),key=[p.lat,p.lng,e.date].join(':')
+  const p=get(d.places,e.place)
+  if(!p)continue
+  const key=[p.lat,p.lng,e.date].join(':')
   if(!p.lat||!p.lng)continue
   const hit=cache.results.find(r=>r.k===key)
   if(hit){out[e.id]=JSON.parse(hit.data);continue}
@@ -21,7 +23,9 @@ export async function forecasts(db,d){
   try{
    const url='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:p.lat,longitude:p.lng,start_date:date,end_date:date,timezone:'Asia/Tokyo',daily:'weather_code,temperature_2m_max,temperature_2m_min'})
    const r=await fetch(url,{signal:AbortSignal.timeout(4000)})
+   if(!r.ok)throw Error('forecast')
    const {daily:a}=await r.json()
+   if(![a.weather_code[0],a.temperature_2m_max[0],a.temperature_2m_min[0]].every(Number.isFinite))throw Error('forecast')
    const val={code:a.weather_code[0],hi:Math.round(a.temperature_2m_max[0]),lo:Math.round(a.temperature_2m_min[0])}
    await db.prepare('UPDATE forecast SET data=? WHERE k=? AND stamp=?').bind(JSON.stringify(val),key,day).run()
    ids.forEach(i=>out[i]=val)
@@ -170,9 +174,15 @@ export default {
     row.rev++
    }
    const team=project(d,u,admin)
+   if(path==='/api/venue-weather'){
+    const place=get(team.places,b.place)
+    check(place,'会場を確認してください',404)
+    const report=await forecasts(db,{places:[place],events:[{id:'now',place:place.id,date:today()}]})
+    return reply({weather:report.now||null})
+   }
    team.sharedTest=shared&&admin
    if(admin)team.rank=ranking(d,fy(today()))
-   if(path!=='/api/update')team.weather=await forecasts(db,d).catch(()=>({}))
+   if(path!=='/api/update')team.weather=await forecasts(db,team).catch(()=>({}))
    return reply({team,rev:row.rev,issued},200,headers)
   }catch(e){return reply({error:e.status?e.message:'通信またはDBの設定を確認してください'},e.status||500)}
  }

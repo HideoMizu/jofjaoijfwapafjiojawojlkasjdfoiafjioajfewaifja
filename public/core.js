@@ -88,7 +88,7 @@ export function project(d,u,admin){
    matches:e.matches.map(({history,...m})=>m)}))
  const places=d.places.filter(p=>[...calls,...events].some(x=>x.place===p.id))
  const visible=new Set(events.flatMap(participants))
- return {me,calls,events,places,members:d.members.filter(m=>mine(m.id)||visible.has(m.id)).map(m=>mine(m.id)?m:{id:m.id,name:m.name})}
+ return {me,calls,events,places,members:d.members.filter(m=>mine(m.id)||visible.has(m.id)).map(m=>mine(m.id)?m:{id:m.id,name:m.name,schoolGrade:grade(m.birth)})}
 }
 export function apply(d,u,b){
  const {action,id}=b, c=get(d.calls,id),e=get(d.events,id)
@@ -114,25 +114,6 @@ export function apply(d,u,b){
   return
  }
  check(u.admin&&b.adminMode===true,'管理者専用です',403)
- if(action==='roster'){
-  check(!d.rosterLoaded&&Array.isArray(b.names)&&b.names.length===19,'初期名簿を確認してください')
-  const initial=seed(true)
-  const names=b.names.map(n=>str(n,24))
-  for(const [j,m] of initial.members.entries()){
-   const current=get(d.members,m.id)
-   check(current?.family===m.family&&current.name===m.name&&(get(d.families,m.family)?.name===m.family||m.family==='FAMILY1'&&get(d.families,m.family)?.name===names[0]+'FAMILY'),'登録済みの選手・家族は上書きできません')
-  }
-  check(!get(d.events,'cup')&&!initial.calls.some(c=>get(d.calls,c.id))&&get(d.places,'second'),'既存の大会と重複しています')
-  initial.members.forEach((m,j)=>{
-   get(d.members,m.id).name=names[j]
-   if(j!==1)get(d.families,m.family).name=names[j]+'FAMILY'
-  })
-  d.calls.push(...initial.calls)
-  d.events.push(...initial.events)
-  ensureUnique(d.families)
-  d.rosterLoaded=true
-  return
- }
  function ensureUnique(families){
   const names=families.map(f=>f.name.normalize('NFKC').trim().toUpperCase().replace(/FAMILY$/,'').trim())
   check(new Set(names).size===names.length,'同じ家族名が登録されています')
@@ -168,21 +149,21 @@ export function apply(d,u,b){
   const same=old?.address===address
   const {lat=null,lng=null}=same?old:d.places.find(x=>x.address===address&&x.lat)||{}
   const ref=old&&!same?{official:'',source:'',info:''}:{}
-  return put(d.places,{name:str(b.name),address,lat,lng,...ref,hideAerial:b.hideAerial===true,images:media(b.images)})
+  return put(d.places,{name:str(b.name),address,lat,lng,...ref,images:media(b.images)})
  }
  if(action==='template'){
   const kind=b.kind||'notice'
   check(['notice','opponent','uniform'].includes(kind))
   check(!id||(get(d.templates,id)?.kind||'notice')===kind)
-  return put(d.templates,{kind,name:str(b.name),one:str(b.one??'',2000,true),two:str(b.two??'',2000,true)})
+  return put(d.templates,{kind,name:str(b.name),one:str(b.one??'',10000,true),two:str(b.two??'',2000,true)})
  }
  if(action==='call'){
   check(!id||c&&!c.event&&!c.cancelled)
   check(get(d.places,b.place)&&date(b.deadline),'会場と回答期限を指定してください')
   const players=unique(b.players)
   check(players.length&&players.every(i=>active(i)||c?.players.includes(i)),'選手を選んでください')
-  check(Number.isInteger(b.need)&&b.need>0&&b.need<=999)
-  check(b.slots.length&&b.slots.every(range)&&unique(b.slots.map(s=>s.date)).length===b.slots.length,'候補日は重複なく、開始・終了を正しく指定してください')
+  check(Number.isInteger(b.need)&&b.need>=0&&b.need<=20)
+  check(b.slots.length&&b.slots.every(range)&&unique(b.slots.map(s=>s.date)).length===b.slots.length,'候補日は重複なく、集合・解散を正しく指定してください')
   const slots=b.slots.map(({date,start,end})=>({date,start,end})).sort((a,b)=>a.date.localeCompare(b.date))
   check(b.deadline<=slots[0].date,'回答期限は最初の候補日までに設定してください')
   const answers={}
@@ -200,7 +181,8 @@ export function apply(d,u,b){
   const call=get(d.calls,b.call)
   check(call&&!call.cancelled&&(id?e&&!e.cancelled&&call.event===id:!call.event),'すでに設定済みです')
   const selected=call.slots.find(s=>s.date===b.chosen)
-  check(selected&&((e?.squads&&b.date===e.date&&!b.start&&!b.end&&!b.meet)||(range(b)&&time(b.meet)&&b.meet<=b.start)),'日時と集合時間を確認してください')
+  const untimed=e?.squads&&b.date===e.date&&!b.meet&&!b.end
+  check(selected&&date(b.date)&&(untimed||time(b.meet)&&time(b.end)&&b.meet<b.end),'集合・解散時間を確認してください')
   check(e||b.date===selected.date,'候補日から選択してください')
   const players=e?e.players:call.players.filter(i=>call.answers[i]?.[b.chosen]==='○')
   if(e?.invitees&&b.attended){
@@ -211,15 +193,17 @@ export function apply(d,u,b){
   const matches=b.matches.map(m=>{
    const old=e&&get(e.matches,m.id)
    check(!m.id||old)
-   check((old?.stage&&!m.start)||(time(m.start)&&((!b.start&&!b.end)||(m.start>=b.start&&m.start<=b.end))),'各試合はイベント時間内に設定してください')
+   const legacy=old&&!old.end&&!m.end&&old.start===m.start
+   check((legacy||time(m.start)&&time(m.end)&&m.start<m.end)&&
+    (untimed||!m.start&&old?.stage||m.start>=b.meet&&m.start<b.end&&(!m.end||m.end<=b.end)),'各試合の開始・終了は集合から解散の間に設定してください')
    const opponent=str(m.opponent)
    check(!old?.score||old.opponent===opponent,'得点確定後の対戦相手は変更できません')
-   return {...old,id:old?.id||uid(),opponent,start:m.start,history:old?.history||[],score:old?.score||null}
+   return {...old,id:old?.id||uid(),opponent,start:m.start,end:m.end||"",history:old?.history||[],score:old?.score||null}
   }).sort((a,b)=>a.start.localeCompare(b.start))
   check(unique(matches.map(m=>m.id)).length===matches.length)
   check(!e||e.matches.every(m=>!m.score||(get(matches,m.id)&&e.date===b.date)),'得点確定後の日付変更・試合削除はできません')
-  const row={name:call.name,call:call.id,chosen:e?.chosen||b.chosen,place:call.place,players,date:b.date,start:b.start,end:b.end,meet:b.meet,
-   comment:str(b.comment,1500,true),uniform:str(b.uniform??e?.uniform??'',2000,true),one:str(b.one,2000,true),two:str(b.two,2000,true),matches,images:media(b.images)}
+  const row={name:call.name,call:call.id,chosen:e?.chosen||b.chosen,place:call.place,players,date:b.date,start:b.meet,end:b.end,meet:b.meet,
+   comment:str(b.comment,1500,true),uniform:str(b.uniform??e?.uniform??'',2000,true),one:str(b.one,10000,true),two:str(b.two??"",2000,true),matches,images:media(b.images)}
   if(e)Object.assign(e,row)
   else {call.event=uid();d.events.push({...row,id:call.event,extra:[],replies:{},cancelled:false})}
   return

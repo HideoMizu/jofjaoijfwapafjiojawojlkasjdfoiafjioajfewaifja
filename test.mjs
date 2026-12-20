@@ -38,10 +38,14 @@ await api('update',{action:'place',name:'多摩川',address:'東京',images:[pho
 const place=team.places.at(-1).id
 const slots=[0,1].map(n=>({date:today(n),start:'09:00',end:'14:00'}))
 const call={action:'call',name:'親善試合',place,players:['p0','p1'],need:8,deadline:today(),slots}
-await api('update',call)
+await api('update',{...call,need:21},400)
+await api('update',{...call,need:0})
 const id=team.calls[0].id
 await api('update',{action:'answer',id,answers:{p0:{[today()]:'○',[today(1)]:'×'},p1:{[today()]:'△',[today(1)]:'○'}}})
 await api('update',{...call,id,rev:1},409)
+await api('update',{...call,id,slots:[slots[0],{...slots[1],start:'11:30'}]})
+assert.equal(team.calls[0].answers.p0[today()],'○')
+assert(!team.calls[0].answers.p0[today(1)])
 await api('login',{family:'FAMILY2',pass:env.FAMILY2_KEY})
 const family=auth
 assert.equal(team.calls.length,0)
@@ -62,11 +66,14 @@ await api('update',{action:'invite',id:eid,players:['p2']})
 auth=family
 await api('read');await api('read')
 assert.equal(weatherCalls,1)
+assert.equal((await api('venue-weather',{place})).weather.hi,10)
+assert.equal(weatherCalls,1)
 assert.deepEqual(await api('image/'+photo),img)
 await api('update',{action:'extraReply',id:eid,player:'p2',value:'参加'})
 assert.deepEqual(participants(team.events[0]),['p0','p2'])
 auth=admin
-await api('update',{...event,id:eid,matches:[{start:'09:00',opponent:'A'},{start:'10:30',opponent:'B'}]})
+await api('update',{...event,id:eid,matches:[{start:'09:00',end:'08:59',opponent:'A'}]},400)
+await api('update',{...event,id:eid,matches:[{start:'09:00',end:'09:45',opponent:'A'},{start:'10:30',end:'11:00',opponent:'B'}]})
 assert.equal(team.events[0].squads,undefined)
 assert(team.events[0].matches.every(m=>!m.team))
 const m=team.events[0].matches[0]
@@ -78,9 +85,9 @@ await api('update',{...b,score:{p0:2,p2:1,own:1,against:3}})
 assert.equal(total(team.events[0].matches[0].score),4)
 assert.deepEqual(team.rank,[['p0',2],['p2',1]])
 assert.equal(team.events[0].matches[0].history[1].before.p0,0)
-await api('update',{action:'place',id:place,name:'多摩川',address:'東京',images:[],hideAerial:true})
+await api('update',{action:'place',id:place,name:'多摩川',address:'東京',images:[]})
 assert.deepEqual(team.places.at(-1).images,[])
-assert(team.places.at(-1).hideAerial)
+assert.equal(team.places.at(-1).lat,35)
 assert.deepEqual(await api('image/'+photo),img)
 await api('update',{action:'cancel',id:eid,comment:'中止'})
 assert.equal(team.rank.length,0)
@@ -102,10 +109,15 @@ await api('login',{family:'テスト0ＦＡＭＩＬＹ',pass:env.FAMILY1_KEY})
 assert.equal(team.me.name,'テスト0FAMILY')
 const lead=auth
 const roster={action:'roster',names:Array.from({length:19},(_,i)=>'テスト'+i)}
-await api('update',{...roster,adminMode:false},403)
-await api('update',{...roster,names:['bad']},400)
-await api('update',roster)
 await api('update',roster,400)
+const fixture=seed(true)
+fixture.members.forEach((m,j)=>{
+ m.name=roster.names[j]
+ if(j!==1)fixture.families.find(f=>f.id===m.family).name=m.name+'FAMILY'
+})
+fixture.rosterLoaded=true
+sql.prepare('UPDATE club SET body=?').run(JSON.stringify(fixture))
+await api('read')
 assert.equal(team.events[0].matches.length,10)
 assert.equal(team.members[1].family,'FAMILY1')
 assert.equal(team.families[1].name,'テスト2FAMILY')

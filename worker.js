@@ -45,7 +45,12 @@ export default {
     return reply({},200,{'Set-Cookie':cookie('')})
    }
    const b=photo||path==='/api/upload'?{}:await req.json()
-   if(path==='/api/login')await stmt('INSERT OR IGNORE INTO club VALUES(1,1,?)',JSON.stringify(seed())).run()
+   if(path==='/api/login'&&b.family==='FAMILY1'&&typeof b.pass==='string'&&b.pass.length>=20&&b.pass===env.FAMILY1_KEY){
+    if(!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first())){
+     await db.batch(schema.map(q=>db.prepare(q)))
+    }
+    await stmt('INSERT OR IGNORE INTO club VALUES(1,1,?)',JSON.stringify(seed())).run()
+   }
    const row=await db.prepare('SELECT * FROM club WHERE id=1').first()
    check(row,'ログインしてください',401)
    const d=JSON.parse(row.body)
@@ -90,7 +95,13 @@ export default {
    if(path==='/api/update'){
     const conflict='他の端末から更新されました。再読込して入力し直してください'
     check(row.rev===b.rev,conflict,409)
-    apply(d,u,b)
+    if(b.action==='issue'){
+     check(admin&&u.id==='FAMILY1'&&b.id!==u.id,'代表管理者専用です',403)
+     const family=get(d.families,b.id)
+     check(family)
+     issued=uid()+uid()
+     family.hash=await hash(issued)
+    }else apply(d,u,b)
     if(b.action==='family'){
      issued=uid()+uid()
      d.families.at(-1).hash=await hash(issued)
@@ -99,6 +110,7 @@ export default {
     const body=JSON.stringify(d)
     check(new TextEncoder().encode(body).length<1900000,'容量上限です')
     check((await stmt('UPDATE club SET rev=rev+1,body=? WHERE id=1 AND rev=?',body,row.rev).run()).meta.changes,conflict,409)
+    if(b.action==='issue')await stmt('DELETE FROM sessions WHERE family=?',b.id).run()
     row.rev++
    }
    const team=project(d,u,admin)
@@ -108,3 +120,5 @@ export default {
   }catch(e){return reply({error:e.status?e.message:'通信またはDBの設定を確認してください'},e.status||500)}
  }
 }
+
+const schema=['CREATE TABLE IF NOT EXISTS club(id INTEGER PRIMARY KEY,rev INTEGER,body TEXT);', 'CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,bytes BLOB,created INTEGER);', 'CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,family TEXT,expires INTEGER);', 'CREATE TABLE IF NOT EXISTS forecast(k TEXT PRIMARY KEY,stamp TEXT,data TEXT);']

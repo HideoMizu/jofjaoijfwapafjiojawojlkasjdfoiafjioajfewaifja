@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=134'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=135'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -101,16 +101,16 @@ async function save(body){
   if(['event','place'].includes(body.action))await read().catch(()=>{})
  }
  modal.close();chosen=body.action==='answer'?'c:'+body.id:'';render()
- if(issued)show('家族の初回パスワード','<p>この画面でのみ表示します。個別に渡してください。</p><input readonly value="'+h(issued)+'">')
+ if(issued)show('家族のパスワード','<p>この画面でのみ表示します。個別に渡してください。</p><input readonly value="'+h(issued)+'">')
  else toast('保存しました')
 }
 function login(){
- return `<main class="login">${btn('help','HELP','help')}${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン'}</p>
+ return `<main class="login">${btn('help','HELP','help')}${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン ・ 共有DB'}</p>
  <form id="login">${input('family','家族ID','FAMILY1','text','autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
  ${btn('login','ログイン','red wide')}</form>
  ${offline?'<div class="pair">'+btn('quickAdmin','管理者で試す')+btn('quickFamily','利用者で試す')+'</div>':''}
  ${rosterImport()}
- ${offline?'<p>FAMILY1・FAMILY3 は管理者兼用<br>FAMILY2・4〜18 は利用者専用　パスワードは A</p>':btn('demo','体験版で試す','wide')}</main>`
+ ${offline?'<p>FAMILY1・FAMILY3 は管理者兼用<br>FAMILY2・4〜18 は利用者専用　パスワードは A</p>':''}</main>`
 }
 const person=i=>h(get(d.members,i)?.name||'未登録')
 const place=i=>h(get(d.places,i)?.name||'未設定')
@@ -198,7 +198,7 @@ function render(){
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.4</footer></main>'
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.5</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -414,6 +414,10 @@ function trial(){
  return team
 }
 function rosterImport(){
+ if(!demo&&admin){
+  const setup=d.rosterLoaded?'':'<details class="import" open><summary>初期名簿をDBに登録</summary><p>19人・18家族、12月の大会結果、1月のサンプル招集を一度だけ登録します。</p><input type="file" id="import" accept=".json,application/json"></details>'
+  return setup+(d.me.id==='FAMILY1'?btn('keys','家族のログイン情報を発行','wide'):'')
+ }
  return offline?'<details class="import"'+(!d&&!storage.get("names19")?" open":"")+'><summary>'+(storage.get("names19")?"名簿設定（読込済み）":"ひらがな名簿を読み込む")+'</summary><p>専用JSONを選択。このブラウザに名前だけ保存します。共有端末では使わないでください。</p><input type="file" id="import" accept=".json,application/json">'+btn('forget','この端末の名簿を解除','wide')+'</details>':''
 }
 function ask(message){
@@ -461,6 +465,10 @@ async function click(action,el){
   case 'close':return modal.close()
   case 'call':return callEdit(i)
   case 'member':return memberEdit(i)
+  case 'keys':return show('家族別パスワード',map(d.families.filter(x=>x.id!=='FAMILY1'),x=>btn('issue:'+x.id,h(x.name)+' ・ '+h(x.id),'wide')))
+  case 'issue':
+   if(await ask(i+' のパスワードを発行しますか？ 以前のパスワードとログインは無効になります。'))return save({action:'issue',id:i})
+   return
   case 'family':return show('家族グループ',form('family','',input('code','家族ID（半角英数字）')+input('name','名字・表示名')+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>名字の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name)+' ・ '+h(x.id),'wide')))
   case 'rename':return show('名字の変更',form('rename',i,input('name','名字・表示名',get(d.families,i).name)))
   case 'place':case 'template':return directory(a,i)
@@ -523,6 +531,14 @@ document.addEventListener('change',e=>{
   if(file.size>8192)throw Error('名簿ファイルを確認してください')
   const data=JSON.parse(await file.text())
   if(data.format!=='bbs19')throw Error('名簿ファイルを確認してください')
+  if(!demo&&admin){
+   if(await ask('名簿と大会結果を共有DBに保存しますか？ 各家庭の画面にも反映されます。')){
+    await save({action:'roster',names:data.names})
+    await click('list')
+    toast('共有DBに登録しました')
+   }
+   return
+  }
   if(!offline)return
   db??=trial()
   privateNames(db,data.names)

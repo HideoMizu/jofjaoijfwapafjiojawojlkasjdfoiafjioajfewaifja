@@ -8,17 +8,14 @@ Python 3 で `python demo.py` を実行し、生成された Bombers-v13.html �
 
 Node.js 24 で `node test.mjs` と `node ui-test.mjs` を実行する。前者はメモリ上の SQLite と模擬天気応答を使用する。後者は demo.py 実行後に画面生成を検証する。実ブラウザのレイアウトは対象外。
 
-## 独立した試験環境への配置
+## 共有DB版 v13.5
 
-v11 の KV や v12 のテーブルを変更しない。v13 は初期18家族・19選手（仮名）で新規開始し、旧データを自動移行しない。生年区分は学年からの仮設定。選手一覧から入力する。4月生まれは4月2日以降と仮定し、年齢は誕生月で繰り上げる。
+Cloudflare Workers でこのリポジトリの v13-bombers ブランチを選び、ルートから npx wrangler@4 deploy で配置する。Worker 名は bombers-v13。D1 の DB バインディングには新規の専用データベースを使用する。旧 soccer-api と SOCCER_KV は変更しない。別の環境に同名のDBが存在する場合は、配置前に専用の名前に変更する。GitHub Pages の体験版には同期されない。
 
-Cookie と API のオリジンを揃えるため、画面も Worker の静的アセットで配信する。GitHub はソース管理。GitHub Pages だけでサーバー版は動作しない。Cloudflare にログインした環境でこのブランチのルートから以下を実行する。
-
-1. `npx wrangler d1 create bombers-v13` で新規 DB を作成。wrangler.jsonc の DB に発行された database_id を記入し、同じバインディングを二重に追加しない。
-2. `npx wrangler d1 execute bombers-v13 --remote --file=schema.sql` で初期テーブルを作成。
-3. `npx wrangler deploy` で新しい Worker に配置。初期キー未設定時はログインできない。
-4. `npx wrangler secret put FAMILY1_KEY` を実行。FAMILY2_KEY から FAMILY18_KEY も同じ手順で設定。各家庭に異なる十分にランダムな英数字32文字以上を使用。キーをコードやチャットに記載しない。新しい家族は「選手」から作成し、初回パスワードを個別に渡す。セッションは30日間。紛失時には該当家庭の sessions レコードも失効させる。
-5. 公開先を iPhone の Safari で開き、共有からホーム画面に追加。ログイン、会場画像、招集、予報をテストする。体験版の A は本番ログインには使えない。
+1. Worker のシークレット FAMILY1_KEY にパスワード管理アプリで生成したランダムな英数字32文字以上を設定する。Git に名簿や秘密値を入れない。
+2. Worker の URL で FAMILY1 と設定したパスワードを使用。初回ログインで空の D1 にテーブルを作成する。管理者の「選手一覧」から初期名簿ファイルを一度読み込む。選手や家族の編集より先に実施する。大会結果と1月のサンプルも取り込まれる。学年区分の仮の生年月は必要に応じて修正する。
+3. FAMILY1 の「選手一覧」から「家族のログイン情報を発行」を選ぶ。IDと各家庭専用のパスワードを個別に配る。再発行時は旧セッションを解除する。FAMILY3 も管理者。FAMILY1 の秘密値変更時は sessions テーブルから FAMILY1 のセッションを削除する。
+4. 各家庭では Worker の URL からログイン。再読み込みで他端末の更新を取得する。体験版での編集や旧版の KV は自動移行されない。
 
 ## 運用のポイント
 

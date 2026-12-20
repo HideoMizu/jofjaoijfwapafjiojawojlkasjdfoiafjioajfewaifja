@@ -113,7 +113,25 @@ export function apply(d,u,b){
   e.replies[b.player]=b.value
   return
  }
- check(u.admin&&b.adminMode,'管理者専用です',403)
+ check(u.admin&&b.adminMode===true,'管理者専用です',403)
+ if(action==='roster'){
+  check(!d.rosterLoaded&&Array.isArray(b.names)&&b.names.length===19,'初期名簿を確認してください')
+  const initial=seed(true)
+  const names=b.names.map(n=>str(n,24))
+  for(const [j,m] of initial.members.entries()){
+   const current=get(d.members,m.id)
+   check(current?.family===m.family&&current.name===m.name&&get(d.families,m.family)?.name===m.family,'登録済みの選手・家族は上書きできません')
+  }
+  check(!get(d.events,'cup')&&!initial.calls.some(c=>get(d.calls,c.id))&&get(d.places,'second'),'既存の大会と重複しています')
+  initial.members.forEach((m,j)=>{
+   get(d.members,m.id).name=names[j]
+   if(j!==1)get(d.families,m.family).name=names[j]+'FAMILY'
+  })
+  d.calls.push(...initial.calls)
+  d.events.push(...initial.events)
+  d.rosterLoaded=true
+  return
+ }
  function put(list,row){
   const prev=get(list,id)
   check(!id||prev)

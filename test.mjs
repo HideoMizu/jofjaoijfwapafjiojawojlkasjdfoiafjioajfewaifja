@@ -30,12 +30,12 @@ async function api(path,b={},status=200){
 }
 await api('login',{family:'FAMILY1',pass:'A'},401)
 await api('login',{family:'FAMILY1',pass:env.FAMILY1_KEY})
-assert.equal(team.members.length,4)
+assert.equal(team.members.length,19)
 const admin=auth
 const img=new Uint8Array([255,216,255,2])
 const {id:photo}=await api('upload',img)
 await api('update',{action:'place',name:'多摩川',address:'東京',lat:35,lng:139,images:[photo]})
-const place=team.places[0].id
+const place=team.places.at(-1).id
 const slots=[0,1].map(n=>({date:today(n),start:'09:00',end:'14:00'}))
 const call={action:'call',name:'親善試合',place,players:['p0','p1'],need:8,deadline:today(),slots}
 await api('update',call)

@@ -102,7 +102,7 @@ export default {
     row.rev++
    }
    const team=project(d,u,admin)
-   team.rank=ranking(d,fy(today()))
+   if(admin)team.rank=ranking(d,fy(today()))
    if(path!=='/api/update')team.weather=await forecasts(db,d).catch(()=>({}))
    return reply({team,rev:row.rev,issued},200,headers)
   }catch(e){return reply({error:e.status?e.message:'通信またはDBの設定を確認してください'},e.status||500)}

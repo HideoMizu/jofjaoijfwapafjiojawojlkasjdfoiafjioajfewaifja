@@ -89,6 +89,11 @@ export default {
     await stmt('INSERT OR IGNORE INTO club VALUES(1,1,?)',JSON.stringify(seed())).run()
    }
    if(login&&!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first()))return reply({error:'家族名またはパスワードを確認してください'},401)
+   if(path==='/api/changes'){
+    const current=await stmt('SELECT rev FROM club WHERE id=1 AND EXISTS(SELECT 1 FROM sessions WHERE token=? AND expires>?)',session,Date.now()).first()
+    check(current,'ログインしてください',401)
+    if(current.rev===b.rev)return reply({rev:current.rev})
+   }
    const row=await db.prepare('SELECT * FROM club WHERE id=1').first()
    check(row,'ログインしてください',401)
    const d=JSON.parse(row.body)
@@ -182,7 +187,7 @@ export default {
    }
    team.sharedTest=shared&&admin
    if(admin)team.rank=ranking(d,fy(today()))
-   if(path!=='/api/update')team.weather=await forecasts(db,team).catch(()=>({}))
+   if(path!=='/api/update'&&path!=='/api/changes')team.weather=await forecasts(db,team).catch(()=>({}))
    return reply({team,rev:row.rev,issued},200,headers)
   }catch(e){return reply({error:e.status?e.message:'通信またはDBの設定を確認してください'},e.status||500)}
  }

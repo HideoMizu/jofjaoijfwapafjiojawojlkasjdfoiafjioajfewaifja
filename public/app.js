@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=140'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=141'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -26,8 +26,11 @@ const paths={
  template:'M5 3h10l4 4v14H5ZM9 9h3m-3 4h6m-6 4h5',
  list:'M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1',
  rank:'M7 4h10v6a5 5 0 0 1-10 0ZM7 6H3q0 6 5 6m9-6h4q0 6-5 6m-4 3v5m-4 1h8',
+ erase:'M3 13 14 2l8 8-11 11H9l-6-6zM8 8l8 8M10 21h12',
+ globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 7 6 17 12 22C18 17 18 7 12 2',
  refresh:'M20 10a8 8 0 1 0-1 7m1-13v6h-6'}
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
+const erase=icon('erase')+'<span class="sr">外す</span>'
 const logo='<img class="logo" src="icon.png" alt="ボンバーズ">'
 let d,admin=false,mode=null,rev,chosen='',timer,busy=false,attachments=[]
 let demo=offline,db,account,cache={},passwords={}
@@ -101,7 +104,7 @@ async function save(body){
   d=r.team;rev=r.rev;issued=r.issued;d.weather=old
   if(['event','place'].includes(body.action))await read().catch(()=>{})
  }
- modal.close();chosen=body.action==='answer'?'c:'+body.id:'';render()
+ modal.close();chosen=body.action==='answer'?'c:'+body.id+'_'+Object.keys(body.answers)[0]:'';render()
  if(issued){
   const family=body.action==='issue'?get(d.families,body.id):d.families.at(-1)
   const user=demo?family.id:family.name
@@ -145,11 +148,11 @@ function alerts(){
  const rows=[]
  for(const c of openCalls()){
   const ids=todo(c)
-  if(ids.length)rows.push(btn('focus:c:'+c.id,`<b>${due(c.deadline)}</b><span>${h(c.name)}</span><strong>${admin?ids.length+'名':ids.map(person).join('・')} 未回答</strong>`,rest(c.deadline)<0?'alert late':'alert'))
+  if(ids.length)for(const child of admin?['']:ids)rows.push(btn('focus:c:'+c.id+(child?'_'+child:''),`<b>${due(c.deadline)}</b><span>${h(c.name)}</span><strong>${admin?ids.length+'名':person(child)} 未回答</strong>`,rest(c.deadline)<0?'alert late':'alert'))
   if(admin&&rest(c.deadline)<0)rows.push(btn('focus:c:'+c.id,'<b>イベント未設定</b><span>'+h(c.name)+'</span> ›','alert late'))
  }
  for(const e of d.events){
-  if(!e.cancelled&&extras(e).length&&!finished(e))rows.push(btn('focus:e:'+e.id,'<b>追加招集</b><span>'+h(e.name)+'</span>'+extras(e).length+'名 未回答','alert'))
+  if(!e.cancelled&&extras(e).length&&!finished(e))rows.push(btn('focus:e:'+e.id,'<b>追加招集</b><span>'+h(e.name)+'</span>'+(admin?extras(e).length+'名 未回答':extras(e).map(person).join('・')),'alert'))
   if(admin&&missing(e).length)rows.push(btn('focus:e:'+e.id,'<b>得点未設定</b><span>'+h(e.name)+'</span>'+missing(e).length+'試合 ›','alert'))
  }
  return rows.length?'<h2 class="alertTitle">アラート</h2><aside>'+rows.join('')+'</aside>':''
@@ -160,19 +163,22 @@ function familyLabel(f){
  return h(name.replace(/family$/i,'').trim()+'Family')
 }
 function header(){
- const kids=admin?'':d.members.filter(m=>m.family===d.me.id&&m.status==='在籍').map(m=>plain(m.id)).join('・')
- const profile=familyLabel(d.me)+(kids?'<span class="kids">('+kids+')</span>':'')
+ const profile=familyLabel(d.me)+(d.me.admin?'<span class="kids">('+(admin?'管理者':'利用者')+'画面)</span>':'')
  return `<header><div class="bar">${logo}${btn('profile',profile+' ▾','profile')}
  ${d.me.admin?btn(admin?'user':'admin',admin?'利用者画面へ':'管理者画面へ'):''}${btn('help','HELP','help')}${btn('refresh',icon('refresh')+'<span class="sr">更新</span>')}</div>
  ${admin?`<div class="menu">${map([['call','新規招集'],['list','選手一覧'],['rank','ランク']],([a,s])=>btn(a,icon(a)+s))}</div>`:''}</header>`
 }
 const finished=e=>e.finished||e.date<today()
-function drawer(k,id,summary){
+function drawer(k,id,summary,extra=''){
  const active=chosen===k+':'+id
- return `<div id="r${id}" class="drawer ${active?'opened':''}"><button type="button" aria-expanded="${active}" aria-controls="panel${id}" class="toggle ${k}" data-action="pick:${k}:${id}">${summary}<span class="chev">⌄</span></button>
+ return `<div id="r${id}" class="drawer ${active?'opened':''}"><button type="button" aria-expanded="${active}" aria-controls="panel${id}" class="toggle ${k}" data-action="pick:${k}:${id}">${summary}<span class="chev">⌄</span></button>${extra}
  <div class="slide" ${active?'':'inert'}><div><div class="inside" id="panel${id}">${active?content(k,id):''}</div></div></div></div>`
 }
-function content(k,id){return k==='c'?callDetail(get(d.calls,id)):eventDetail(get(d.events,id))}
+function content(k,id){
+ if(k==='e')return eventDetail(get(d.events,id))
+ const [cid,child]=id.split('_'),c=get(d.calls,cid)
+ return callDetail(child?{...c,players:[child]}:c)
+}
 function loadPast(){
  const past=$('#past')
  if(past&&!past.childElementCount)past.innerHTML=eventTable(d.events.filter(finished).sort((a,b)=>(b.date+b.meet).localeCompare(a.date+a.meet)))
@@ -208,29 +214,40 @@ function toggle(k,id,force){
   if(force||r.top<top||r.bottom>innerHeight)row.scrollIntoView({block:'start',behavior:'smooth'})
  },260)
 }
-function callTable(list){
+function callTable(list,child=''){
  return box(map(list,c=>{
-  const n=todo(c).length
+  const n=child?Number(pending(c,child)):todo(c).length
   const state=c.cancelled?'取消':c.event?'確定':rest(c.deadline)<0?'締切':admin?(c.players.length-n)+'/'+c.players.length+' 回答':n?'未回答':'回答済'
-  return drawer('c',c.id,'<b>'+h(c.name)+'</b><span>'+dt(c.deadline).split('（')[0]+' 締切</span><em>'+state+'</em>')
+  return drawer('c',c.id+(child?'_'+child:''),'<b>'+h(c.name)+'</b><span>'+dt(c.deadline).split('（')[0]+' 締切</span><em>'+state+'</em>')
  }))
 }
+function familyCalls(list){
+ const kids=d.members.filter(m=>m.family===d.me.id&&(m.status==='在籍'||list.some(c=>c.players.includes(m.id)))).sort((a,b)=>grade(b.birth)-grade(a.birth))
+ if(!list.length)return empty(kids.map(m=>plain(m.id)).join('・')+'への招集なし')
+ return map(kids,m=>{
+  const calls=list.filter(c=>c.players.includes(m.id))
+  return '<div class="kidTitle">'+person(m.id)+(calls.length?'':small('招集なし'))+'</div>'+(calls.length?callTable(calls,m.id):'')
+ })
+}
+const shortTime=t=>t?.replace(/^0/,'')
 function eventTable(list){
- return box(map(list,e=>drawer('e',e.id,'<span>'+dt(e.date)+small(e.meet?e.meet+' 集合':'時刻未定')+'</span><b>'+h(e.name)+small(place(e.place)+(e.end?' ・ '+e.end+' 解散':''))+'</b><em>'+(e.cancelled?'取消':!finished(e)?weather(e):e.matches.length?e.matches.length+'試合':'結果待ち')+'</em>'))||empty('イベントなし'))
+ return box(map(list,e=>{
+  const live=!e.cancelled&&!finished(e)
+  const requests=live&&!admin?map(extras(e),i=>'<div class="invited"><span>'+person(i)+small('追加招集中')+'</span>'+btn('yes:'+e.id+':'+i,'参加','red')+btn('no:'+e.id+':'+i,'不参加')+'</div>'):''
+  return drawer('e',e.id,'<span>'+dt(e.date)+small(e.meet?shortTime(e.meet)+'–'+shortTime(e.end):'時刻未定')+'</span><b>'+h(e.name)+small(place(e.place))+'</b><em>'+(e.cancelled?'取消':live?weather(e):e.matches.length?e.matches.length+'試合':'結果待ち')+'</em>',requests)
+ })||empty('イベントなし'))
 }
 function render(){
  if(!d){root.innerHTML=login();return}
  if(mode==='choose'){root.innerHTML=`<main class="login">${logo}<h1>${h(d.me.name)}</h1><p>利用する画面を選んでください</p>${btn('admin','管理者','wide red')}${btn('user','利用者','wide')}${btn('logout','ログアウト','wide')}${btn('help','HELP')}</main>`;return}
  const list=openCalls().sort((a,b)=>a.deadline.localeCompare(b.deadline))
  const events=[...d.events].sort((a,b)=>(a.date+a.meet).localeCompare(b.date+b.meet))
- const closed=d.calls.filter(c=>c.event||c.cancelled)
  root.innerHTML=header()+'<main>'+alerts()+
-  '<h2>招集<i>'+list.length+'</i></h2>'+(list.length?callTable(list):empty('招集なし'))+
+  '<h2>招集<i>'+list.length+'</i></h2>'+ (admin?(list.length?callTable(list):empty('招集なし')):familyCalls(list))+
   '<h2>確定済みイベント</h2>'+eventTable(events.filter(e=>!finished(e)))+
   '<details class="history"><summary>過去のイベント　'+events.filter(finished).length+'件</summary><div id="past"></div></details>'+
-  (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<details class="manage"><summary>登録・管理</summary><div class="bottom">'+btn('member','選手')+btn('place','場所')+btn('template','テンプレ')+'</div></details>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'' )+'　v14.0</footer></main>'
+  (demo?'<footer>体験版 ・ 入力は再読込でリセット</footer>':'')+'</main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -238,7 +255,7 @@ function show(title,body,back=''){
  modal.scrollTop=0
 }
 const form=(action,id,body,submit='保存する')=>`<form id="edit" data-kind="${action}" data-id="${id||''}">${body}<div class="submit">${btn('saveForm',submit,'red wide')}</div></form>`
-const address=p=>`<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}">${h(p.address)} ↗</a>`
+const address=p=>`<a class="mapLink" aria-label="Google マップで開く" title="Google マップ" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}">${icon("globe")}</a>`
 const src=i=>cache[i]||'/api/image/'+i
 const pictures=ids=>map(ids,i=>`<img class="photo" src="${src(i)}" alt="添付資料" loading="lazy">`)
 const note=s=>s?'<p class="note">'+h(s)+'</p>':''
@@ -263,9 +280,15 @@ function callDetail(c){
  }else{
   const rows=map(c.players,i=>'<h3>'+person(i)+'</h3>'+map(slots,x=>'<div class="vote">'+info(x)+
    (can?'<div class="radios">'+map(['○','△','×'],a=>`<label><input type="radio" aria-label="${person(i)} ${x.date} ${a}" required name="${i}_${x.date}" value="${a}" ${c.answers[i]?.[x.date]===a?'checked':''}><span>${a==='△'?'▲':a}</span></label>`)+'</div>':h(c.answers[i]?.[x.date]||'未回答'))+'</div>'))
-  body+=can?`<form data-kind="answer" data-id="${c.id}">${rows}${foot(btn('saveForm','回答を保存','red'))}</form>`:rows+small('受付終了 ・ 変更はLINEでご連絡ください')
+  body+=can?`<form data-kind="answer" data-id="${c.id}" data-child="${c.players[0]}">${rows}${foot(btn('saveForm','回答を保存','red'))}</form>`:rows+small('受付終了 ・ 変更はLINEでご連絡ください')
  }
  return body
+}
+function attribution(m){
+ const last=m.history?.at(-1)||m.recorded
+ if(!last?.by)return ''
+ const stamp=new Date(last.at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+ return '<small class="author">記入 '+h(last.by)+' ・ '+h(stamp)+'</small>'
 }
 function cupResults(e){
  return map(e.squads,t=>{
@@ -278,34 +301,41 @@ function cupResults(e){
     const goals=Object.entries(m.score).filter(([i,n])=>i!=='against'&&n)
     const assist=m.assist&&m.score[m.assist.to]?'　'+person(m.assist.to)+'へのアシスト '+person(m.assist.from):''
     return '<div class="fixture">'+line('<span>'+m.stage+'　'+h(m.opponent)+'</span>','<b>'+result(m)+'</b>')+
-      (goals.length?small(map(goals,([i,n])=>(i==='own'?'OG':person(i))+(n>1?'×'+n:'')+'　')+assist):'')+'</div>'
+      (goals.length?small(map(goals,([i,n])=>(i==='own'?'OG':person(i))+(n>1?'×'+n:'')+'　')+assist):'')+attribution(m)+'</div>'
    })+'</section>'
- })+map(e.matches.filter(m=>!m.team),m=>line(h(m.opponent),result(m)))
+ })+map(e.matches.filter(m=>!m.team),m=>line(h(m.opponent),result(m))+attribution(m))
 }
 function eventDetail(e){
  const p=get(d.places,e.place),id=e.id
  let commands=''
  if(!e.cancelled){
   if(admin)commands=btn('event:'+e.call+':'+id,'変更')+(!finished(e)?btn('invite:'+id,'追加招集'):'')+(e.date<=today()&&e.matches.length?btn('score:'+id,'得点登録','red'):'')
-  else if(extras(e).length&&!finished(e))commands=btn('reply:'+id,'追加回答','red')
+
  }
  const members=participants(e)
  const noteBlock=(title,value)=>value?'<div class="brief"><b>'+title+'</b>'+note(value)+'</div>':''
- const fixtures=map(e.matches,m=>'<div class="game"><time>'+h(m.start||'未定')+(m.end?'〜'+h(m.end):'')+'</time><b>'+h(m.opponent)+'</b>'+(m.score?'<strong>'+result(m)+'</strong>':small(finished(e)?'未登録':'予定'))+(m.score&&total(m.score)?'<div>'+map(Object.entries(m.score).filter(([i,n])=>i!=='against'&&n),([i,n])=>scoreName(i)+(n>1?' ×'+n:'')+'　')+'</div>':'')+'</div>')
+ const fixtures=map(e.matches,m=>'<div class="game"><time>'+h(m.start||'未定')+(m.end?'〜'+h(m.end):'')+'</time><b>'+h(m.opponent)+'</b>'+(m.score?'<strong>'+result(m)+'</strong>':finished(e)?small('未登録'):'')+(m.score&&total(m.score)?'<div>'+map(Object.entries(m.score).filter(([i,n])=>i!=='against'&&n),([i,n])=>scoreName(i)+(n>1?' ×'+n:'')+'　')+'</div>':'')+attribution(m)+'</div>')
  return '<div class="sheet"><div class="where">'+btn('venue:'+p.id,place(p.id)+' ›','link')+address(p)+'</div>'+
   '<div class="timing">'+map([['集合',e.meet],['解散',e.end],['参加',members.length+'人']],([k,v])=>'<div>'+small(k)+'<b>'+h(v||'未定')+'</b></div>')+'</div>'+
   noteBlock('連絡',e.comment)+
   (e.squads?'<div class="cups">'+cupResults(e)+'</div>':fixtures?'<div class="games">'+fixtures+'</div>':small(finished(e)?'結果待ち':'対戦表は後日掲載'))+
   '<div class="who"><h3>'+(e.squads?'結果から確認できた参加者':'参加メンバー')+'</h3>'+roster(members)+'</div>'+
-  (admin&&e.extra.length?'<div><h3>追加招集</h3>'+map(e.extra,i=>line(person(i),e.replies[i]||'未回答'))+'</div>':'')+
+  (admin&&!finished(e)&&!e.cancelled&&extras(e).length?'<div><h3>追加招集中</h3>'+roster(extras(e))+'</div>':'')+
   (e.uniform||notices(e)?'<div class="kit">'+noteBlock('ユニフォーム',e.uniform)+noteBlock('注意事項',notices(e))+'</div>':'')+
-  pictures(e.images)+noteBlock('会場案内',p.info)+pictures(p.images)+(commands?foot(commands):'')+'</div>'
+  pictures(e.images)+(commands?foot(commands):'')+'</div>'
 }
 const active=()=>d.members.filter(m=>m.status==='在籍')
 const gradeText=m=>m.birth?grade(m.birth)+'年':'学年未設定'
 const players=(list,ids)=>'<div class="players">'+map(list,m=>checkBox('players',m.id,person(m.id),ids.includes(m.id)))+'</div>'
 function slot(s={}){
- return '<fieldset>'+line(input('date','候補日',s.date||'','date'),btn('drop','外す'))+pair(input('start','集合',s.start||'09:00','time'),input('end','解散',s.end||'15:00','time'))+'</fieldset>'
+ return '<fieldset>'+line(input('date','候補日',s.date||'','date'),btn('drop',erase,'erase'))+pair(input('start','集合',s.start||'09:00','time'),input('end','解散',s.end||'15:00','time'))+'</fieldset>'
+}
+function updateCount(){
+ const n=all('#edit [name=players]:checked').length,need=Number($('#edit [name=need]')?.value)
+ const badge=$('#count')
+ if(!badge)return
+ badge.className=n<need?'danger':'ok'
+ badge.textContent=n+'人 ・ '+(!need?'無制限':'必要'+need+'人（'+(n<need?'あと'+(need-n)+'人':n===need?'過不足なし':'＋'+(n-need)+'人')+'）')
 }
 function callEdit(id){
  const c=get(d.calls,id)||{},list=d.members.filter(m=>m.status==='在籍'||c.players?.includes(m.id))
@@ -313,29 +343,38 @@ function callEdit(id){
  show('招集設定',form('call',id,input('name','招集名',c.name)+select('place','場所',d.places,c.place)+
  pair(input('deadline','回答期限',c.deadline||today(),'date'),select('need','必要人数',[...Array.from({length:20},(_,j)=>({id:j+1,name:(j+1)+'人'})),{id:0,name:'無制限'}],c.need>20?0:c.need??8,''))+
  '<div id="slots">'+map(c.slots||[{}],slot)+'</div>'+btn('addDate','＋ 候補日を追加','wide')+
- '<h2>招集メンバー</h2><div class="grades">'+map([1,2,3,4,5,6],n=>btn('grade:'+n,n+'年'))+'</div>'+small('学年で選択・解除した後、個別に調整できます。')+
+ '<h2 class="countTitle">招集メンバー<span id="count" aria-live="polite"></span></h2><div class="grades">'+map([1,2,3,4,5,6],n=>btn('grade:'+n,n+'年'))+'</div>'+small('学年で選択・解除した後、個別に調整できます。')+
  players(list,c.players||[])+(id?note('会場変更で全回答、日時変更で該当日の回答がリセットされます。'):'')))
+ updateCount()
 }
 function photoInput(x){
  attachments=[...(x.images||[])]
  return label('画像資料（5枚まで）','<input type="file" accept="image/*" multiple id="files">')+'<div id="previews"></div>'
 }
 function previews(){
- $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付"><span class="danger">画像を削除</span>'))
+ $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付">'+erase))
 }
 const byKind=k=>d.templates.filter(t=>(t.kind||'notice')===k)
+function finishTime(t){
+ if(!t)return ''
+ const [hh,mm]=t.split(':').map(Number),end=hh*60+mm+20
+ if(end>=1440)return ''
+ return [Math.floor(end/60),end%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
 function match(m={}){
+ const kick=m.start??($('#edit [name=meet]')?.value||'')
+ const opponents=[...new Set([...byKind('opponent').map(x=>x.name),...d.events.flatMap(e=>e.matches.map(x=>x.opponent))])].map(name=>({name,id:name}))
+
  const req=m.id&&!m.end?'':'required'
  return '<fieldset class="match" data-key="'+(m.id||'')+'">'+(m.stage?small((m.team==='red'?'赤 ':'青 ')+m.stage):'')+
- line(input('opponent','対戦相手',m.opponent,'text','required list="opponents"'),m.score?'確定済':btn('drop','外す'))+
- pair(input('kick','開始',m.start??($('#edit [name=meet]')?.value||''),'time',m.stage?'':'required'),input('finish','終了',m.end||'','time',req))+
- (!m.score&&byKind('opponent').length?select('opponentPick','対戦相手テンプレ',byKind('opponent'),'','一覧から選ぶ'):'')+'</fieldset>'
+ line(m.score?input('opponent','対戦相手',m.opponent,'text','readonly'):select('opponentPick','対戦相手',opponents,m.opponent,'選択または直接入力'),m.score?'確定済':btn('drop',erase,'erase'))+
+ (m.score?'':input('opponent','相手名を編集',m.opponent,'text','required placeholder="直接入力もできます"'))+
+ pair(input('kick','開始',kick,'time',m.stage?'':'required'),input('finish','終了',m.id?m.end||'':finishTime(kick),'time',req))+'</fieldset>'
 }
 function eventEdit(cid,id){
  const c=get(d.calls,cid),e=get(d.events,id)||{}
  const slots=candidates(c),max=Math.max(...slots.map(s=>s.n))
  const s=slots.find(x=>x.date===e.chosen)||slots.find(x=>x.n===max)
- const opp=[...new Set(d.events.flatMap(x=>x.matches.map(m=>m.opponent)))]
  const options=map(slots,x=>`<label class="choice ${x.n===max&&max?'best':''}"><input type="radio" name="chosen" value="${x.date}" ${s.date===x.date?'checked':''}><span>${x.n===max&&max?'<small>第一候補</small>':''}${option(x,c)}</span></label>`)
  show(id?'試合設定':'イベント設定',form('event',id,
   '<h2>'+h(c.name)+'</h2>'+place(c.place)+'<input type="hidden" name="call" value="'+cid+'">'+
@@ -343,7 +382,7 @@ function eventEdit(cid,id){
   (e.invitees?'<h3>当日の出席者</h3>'+map(e.invitees,j=>checkBox('attended',j,person(j),e.players.includes(j))):'')+
   '<div id="automatic"></div>'+pair(input('meet','集合',e.meet??s.start,'time',e.squads?'':'required'),input('end','解散',e.end??s.end,'time',e.squads?'':'required'))+
   area('comment','変更連絡・コメント',e.comment)+
-  '<h2>試合</h2><datalist id="opponents">'+map(opp,v=>'<option value="'+h(v)+'"></option>')+'</datalist>'+
+  '<h2>試合</h2>'+
   '<div id="matches">'+map(e.matches||[],match)+'</div>'+btn('addMatch','＋ 試合を追加','wide')+small('対戦表が未定なら、後から追加できます。')+
   '<h2>ユニフォーム・試合注意</h2>'+select('uniformPick','ユニフォームを選んで追記',byKind('uniform'),'','選択または下に直接入力')+area('uniform','ユニフォーム・補足',e.uniform)+
   select('template','試合注意テンプレを選んで追記',byKind('notice'),'','直接入力')+noticeField(e)+photoInput(e),id?'変更を保存':'イベントを確定')+
@@ -412,8 +451,8 @@ const helpText={
  '未回答者メッセージ作成':'文面を編集してOKでコピーします。LINEに貼り付けて送信してください。',
  '家族のパスワード':'ユーザー名とパスワードをまとめてコピーできます。閉じると再表示できません。',
  '選手一覧':'行を押すと学年や家族を変更できます。体験版の名簿読込はこの端末内だけに適用されます。',
- '場所の登録':'下の登録済み会場を押して編集します。住所から地図を開けます。住所から位置を特定できた場合は開催15日前から予報も表示します。',
- '場所の詳細':'住所でGoogleマップを開きます。集合場所は管理者の案内を確認してください。',
+ '場所の登録':'下の登録済み会場を押して編集します。地球アイコンから地図を開けます。住所から位置を特定できた場合は開催15日前から予報も表示します。',
+ '場所の詳細':'地球アイコンでGoogleマップを開きます。集合場所は管理者の案内を確認してください。',
  'テンプレ':'試合注意・対戦相手・ユニフォームを登録すると、イベント設定と試合設定から選べます。',
  '対戦相手テンプレ':'チーム名を登録し、試合ごとに対戦相手テンプレから選びます。直接入力もできます。',
  'ユニフォームテンプレ':'名前と色・着用方法を登録し、イベント設定で選びます。利用者にはイベント詳細に表示されます。',
@@ -430,7 +469,7 @@ function help(){
  const context=modal.open?modal.querySelector('h2').textContent:''
  const message=helpText[context]||(!d||mode==='choose'?(offline?'体験版は FAMILY1 で両画面、FAMILY2 で利用者画面を確認できます。':'家族名の末尾の FAMILY は省略できます。パスワードは大文字・小文字を区別します。'):admin?
  '招集 → 日別の回答数 → イベント設定 → 試合を追加 → 得点登録の順です。行を押すと下に詳細が開き、再度押すと閉じます。変更や追加招集は詳細の右下です。未回答は期限を過ぎると赤くなります。':
- '招集を押し、子どもごとに全日程で○参加・▲未定・×不参加を選んで保存します。「あと」は必要人数までの不足数です。イベントの行を押すと参加者・写真・結果を確認できます。欠席連絡はLINEでお願いします。')
+ '子どもの招集を押し、全日程で○参加・▲未定・×不参加を選んで保存します。「あと」は必要人数までの不足数です。追加招集は一覧の「参加」「不参加」で回答します。イベントの行で参加者や結果、場所名で会場写真、地球マークで地図を開けます。欠席連絡はLINEでお願いします。')
  popup.innerHTML='<article><h2>HELP ・ '+h(context||'ホーム')+'</h2>'+note(message)+(!context&&d?small('天気予報は開催15日前から。提供 Open-Meteo（CC BY 4.0）'):'')+'<button type="button" class="red wide">閉じる</button></article>'
  document.body.append(popup)
  popup.querySelector('button').onclick=()=>popup.close()
@@ -516,16 +555,20 @@ async function click(action,el){
   case 'rename':return show('名字の変更',form('rename',i,input('name','名字・表示名',get(d.families,i).name)))
   case 'place':return directory(a,i)
   case 'template':return i?directory(a,v,i):show('テンプレ',map(Object.entries(kindLabels),([key,title])=>btn('template:'+key,title+' ›','wide')))
-  case 'list':return show('選手一覧',btn('member','＋ 選手登録','wide')+
-   '<div class="directoryList">'+map([...d.members].sort((a,b)=>grade(b.birth)-grade(a.birth)),m=>btn('member:'+m.id,
-   '<strong>'+gradeText(m)+'</strong><span>'+plain(m.id)+'<span class="parent">('+familyLabel(get(d.families,m.family))+')</span></span><small>'+(m.status==='在籍'?'':h(m.status))+'</small>','playerRow'))+'</div>'+rosterImport())
+  case 'list':{
+   const groups=[...new Set(d.members.map(m=>grade(m.birth)))].sort((a,b)=>b-a)
+   return show('選手一覧',btn('member','＋ 選手登録','wide')+map(groups,g=>{
+    const group=d.members.filter(m=>grade(m.birth)===g)
+    return '<section class="gradeGroup"><h3>'+gradeText(group[0])+'<small>'+group.length+'人</small></h3><div>'+map(group,m=>btn('member:'+m.id,plain(m.id)+'<span class="parent">('+familyLabel(get(d.families,m.family))+')</span>'+(m.status==='在籍'?'':small(h(m.status))),'memberTile'))+'</div></section>'
+   })+rosterImport())
+  }
   case 'rank':return show('年度得点ランキング','<h2>'+fy(today())+'年度</h2>'+small('4月から翌年3月まで ・ 自軍選手のみ')+
    (map(d.rank,([i,n],j)=>box(line((d.rank.findIndex(x=>x[1]===n)+1)+'位　'+person(i),'<b>'+n+' 点</b>')))||empty('得点記録なし')))
   case 'grade':{
    const boxes=all('[name=players]').filter(x=>grade(get(d.members,x.value).birth)===+i)
    if(!boxes.length)return toast('この学年の在籍選手はいません')
    const on=boxes.some(x=>!x.checked)
-   boxes.forEach(x=>x.checked=on);return
+   boxes.forEach(x=>x.checked=on);updateCount();return
   }
   case 'copy':{
    const names=todo(c).map(playerName).join('、')
@@ -547,10 +590,8 @@ async function click(action,el){
    const list=active().filter(m=>![...e.players,...e.extra].includes(m.id))
    return show('追加招集',list.length?form('invite',i,note(e.name+'　'+dt(e.date))+players(list,[]),'追加招集を送る'):empty('追加できる在籍選手はいません'))
   }
-  case 'reply':return show('追加招集の回答',note(e.name+'　'+dt(e.date)+' 集合 '+e.meet+' 解散 '+e.end)+
-   map(extras(e),j=>box(line(person(j),btn('yes:'+i+':'+j,'参加','red')+btn('no:'+i+':'+j,'不参加')))))
   case 'yes':case 'no':
-   if(await ask('回答を確定しますか？変更はLINEでご連絡ください'))return save({action:'extraReply',id:i,player:v,value:a==='yes'?'参加':'不参加'})
+   if(await ask(playerName(v)+'の回答を「'+(a==='yes'?'参加':'不参加')+'」で確定しますか？変更はLINEでご連絡ください'))return save({action:'extraReply',id:i,player:v,value:a==='yes'?'参加':'不参加'})
    return
   case 'cancel':case 'stop':
    if(await ask(a==='cancel'?'イベントを取り消し、集計・アラートから除外しますか？':'招集を取り消しますか？'))return save({action:a,id:i,comment:$('#edit [name=comment]')?.value||''})
@@ -567,7 +608,10 @@ document.addEventListener('click',e=>{
  const x=e.target.closest('button[data-action]')
  if(x){e.preventDefault();return task(()=>click(x.dataset.action,x))}
 })
-document.addEventListener('input',e=>{if(e.target.closest('.counter'))sum()})
+document.addEventListener('input',e=>{
+ if(e.target.closest('.counter'))sum()
+ if(e.target.name==='kick')e.target.closest('.match').querySelector('[name=finish]').value=finishTime(e.target.value)
+})
 document.addEventListener('change',e=>{
  const x=e.target,f=x.form
  if(x.id==='import')return task(async()=>{
@@ -582,15 +626,20 @@ document.addEventListener('change',e=>{
   if(d){sample();modal.close();render();await click("list")}else render()
   toast(storage.get('names19')?'この端末に名簿を保存しました':'今回のみ読み込みました')
  })
- if(x.name==='opponentPick'||x.name==='uniformPick'){
+ if(x.name==='players'||x.name==='need')updateCount()
+ if(x.name==='kick')x.closest('.match').querySelector('[name=finish]').value=finishTime(x.value)
+ if(x.name==='opponentPick'){
+  const input=x.closest('.match').querySelector('[name=opponent]')
+  input.value=x.value
+  if(!x.value)input.focus()
+  return
+ }
+ if(x.name==='uniformPick'){
   const t=get(d.templates,x.value)
   if(!t)return
-  if(x.name==='opponentPick')x.closest('.match').querySelector('[name=opponent]').value=t.name
-  else {
-   const field=f.elements.uniform
-   field.value=[field.value,t.name,t.one,t.two].filter(Boolean).join('\n')
-   x.value=''
-  }
+  const field=f.elements.uniform
+  field.value=[field.value,t.name,t.one,t.two].filter(Boolean).join('\n')
+  x.value=''
   return
  }
  if(x.name==='template'){
@@ -644,7 +693,7 @@ async function processForm(f){
   if(action==='answer'){
    b.answers={}
    const c=get(d.calls,id)
-   for(const i of c.players)b.answers[i]=Object.fromEntries(c.slots.map(s=>[s.date,fields[i+'_'+s.date]]))
+   for(const i of [f.dataset.child])b.answers[i]=Object.fromEntries(c.slots.map(s=>[s.date,fields[i+'_'+s.date]]))
   }
   if(action==='event'||action==='place')b.images=attachments
   if(action==='event'){
@@ -668,5 +717,34 @@ async function boot(){
  mode=d.me.admin?storage.get('mode')||'choose':'family'
  if(mode==='admin')return switchMode(true)
  render()
+}
+// Keep a family's open page current without discarding a partially filled answer.
+let checking=false
+async function syncInvites(){
+ if(checking||demo||!d||mode!=='family'||admin||busy||document.hidden||modal.open)return
+ checking=true
+ const current=d,from=rev
+ try{
+  const res=await fetch('/api/changes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:from}),signal:AbortSignal.timeout(4500)})
+  const x=await res.json()
+  if(current!==d||rev!==from||busy||admin||modal.open)return
+  if(res.status===401){d=null;chosen='';render();return}
+  if(!res.ok||!x.team)return
+  const changed=d.calls.find(c=>chosen.startsWith('c:'+c.id+'_'))
+  const next=changed&&get(x.team.calls,changed.id)
+  const keep=next&&next.place===changed.place&&JSON.stringify(next.slots)===JSON.stringify(changed.slots)
+  const draft=keep?all('.opened input[type=radio]:checked').filter(el=>!el.defaultChecked).map(el=>[el.name,el.value]):[]
+  const historyOpen=$('.history')?.open
+  d=x.team;rev=x.rev;d.weather=current.weather
+  if(chosen&&!$('#r'+chosen.slice(2)))chosen=''
+  render()
+  if(historyOpen){$('.history').open=true;loadPast()}
+  for(const el of all('.opened input[type=radio]'))if(draft.some(([n,v])=>el.name===n&&el.value===v))el.checked=true
+ }catch{}finally{checking=false}
+}
+if(!offline){
+ setInterval(syncInvites,5000)
+ document.addEventListener('visibilitychange',syncInvites)
+ window.addEventListener('pageshow',syncInvites)
 }
 task(boot)

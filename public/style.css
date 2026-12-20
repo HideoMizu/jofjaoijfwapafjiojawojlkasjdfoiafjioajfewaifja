@@ -227,3 +227,39 @@ h3{font-size:14px;margin:14px 0 5px}
 #slots fieldset .line label,.match .line label:first-child{flex:1}
 #slots fieldset label,.match label{margin:3px 0}
 @media(max-width:355px){.timing div{display:grid;gap:0;text-align:center}.vote{font-size:12px}.toggle.e em{max-width:76px;white-space:normal}.game{grid-template-columns:80px 1fr auto}}
+
+:root{font-size:15px}
+.bar .profile{font-size:14px;min-width:0}
+.bar .profile .kids{font-size:12px;white-space:nowrap}
+.bar button[data-action="refresh"]{display:grid;place-items:center;width:44px;height:44px;padding:0}
+.bar button[data-action="refresh"] svg{width:27px;height:27px}
+.menu button,.toggle b,.game b,.sheet,.vote,.votes summary,.choice,.check{font-size:15px}
+.toggle,.toggle em,.chip,.alert,.game time,.brief>b,.sheet h3{font-size:13px}
+.toggle small,.slotTime small{font-size:12px}
+.toggle.e>span:first-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mapLink,.erase{display:inline-grid;place-items:center;min-width:44px;min-height:44px;padding:0}
+.mapLink svg{height:24px;width:24px;margin:0}
+.erase svg,#previews button svg{width:18px;height:18px;margin:0;color:#ae1631}
+.countTitle,.gradeGroup h3,.kidTitle,.invited{display:flex;align-items:center;gap:6px}
+.countTitle{flex-wrap:wrap;justify-content:space-between}
+#count{font-size:14px;font-weight:bold}
+article .gradeGroup{margin:10px 0;padding:0}
+.gradeGroup h3{margin:0;padding:6px 11px;background:#edf1f6;color:#243855;font-size:15px}
+.gradeGroup h3 small{margin-left:auto}
+.gradeGroup>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--border)}
+.memberTile{border-radius:0;text-align:left;font-size:16px;min-height:50px;padding:6px 10px}
+.memberTile .parent{display:block;font-size:13px}
+.kidTitle{padding:8px 3px;font-weight:700;font-size:15px;justify-content:space-between}
+.kidTitle small{font-size:14px}
+.invited{padding:6px 9px;background:#fff2de;border-left:4px solid #e39529}
+.invited span{flex:1;font-size:14px;font-weight:700}
+.invited small{color:#8c4600;font-size:13px}
+.invited button{flex:none;min-width:64px;font-size:14px;border:1px solid #e3c8bc}
+.game .author{grid-column:1/-1;text-align:right;font-size:12px}
+@media(max-width:390px){
+ .bar{gap:3px}.bar .profile{font-size:13px}.bar .profile .kids{display:block;font-size:11px}
+ .bar .profile{white-space:normal}.bar button:nth-last-child(3){font-size:11px}
+ .vote,.votes summary,.toggle em{font-size:12px}.toggle b{font-size:14px}
+ .toggle.e em{max-width:76px;white-space:normal}.toggle.e{gap:4px;padding-inline:6px}
+ .alert{font-size:12px;flex-wrap:wrap}.alert strong{max-width:100%}
+}

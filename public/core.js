@@ -85,7 +85,10 @@ export function project(d,u,admin){
  const events=d.events.filter(e=>[...e.players,...e.extra,...(e.invitees||[])].some(mine)).map(e=>({...e,
    invitees:undefined,extra:e.extra.filter(i=>mine(i)||e.replies[i]==='参加'),
    replies:Object.fromEntries(Object.entries(e.replies).filter(([i,v])=>mine(i)||v==='参加')),
-   matches:e.matches.map(({history,...m})=>m)}))
+   matches:e.matches.map(({history,...m})=>{
+    const last=history?.at(-1)
+    return last?{...m,recorded:{by:last.by,at:last.at}}:m
+   })}))
  const places=d.places.filter(p=>[...calls,...events].some(x=>x.place===p.id))
  const visible=new Set(events.flatMap(participants))
  return {me,calls,events,places,members:d.members.filter(m=>mine(m.id)||visible.has(m.id)).map(m=>mine(m.id)?m:{id:m.id,name:m.name,schoolGrade:grade(m.birth)})}
@@ -96,6 +99,7 @@ export function apply(d,u,b){
  const active=i=>get(d.members,i)?.status==='在籍'
  if(action==='answer'){
   check(c&&!c.event&&!c.cancelled&&c.deadline>=today(),'回答は締め切られました')
+  check(b.answers&&Object.keys(b.answers).length,'回答を選んでください')
   for(const [i,a] of Object.entries(b.answers)){
    check(mine(i)&&c.players.includes(i),'対象外の選手です',403)
    const ans={}

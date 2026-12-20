@@ -69,7 +69,7 @@ function reset(){
  chosen='';modal.close();window.scrollTo(0,0)
 }
 async function enter(id,pass,test){
- reset();demo=test;account=id.toUpperCase()
+ reset();demo=test;account=id.trim().toUpperCase()
  if(demo){
   db??=seed(true)
   if(!get(db.families,account)||pass!==(passwords[account]||'A'))throw Error('家族IDまたはパスワードを確認してください')
@@ -107,7 +107,8 @@ async function save(body){
 function login(){
  return `<main class="login">${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン'}</p>
  <form id="login">${input('family','家族ID','FAMILY1','text','autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
- <button class="red wide">ログイン</button></form>
+ ${btn('login','ログイン','red wide')}</form>
+ ${offline?'<div class="pair">'+btn('quickAdmin','管理者で試す')+btn('quickFamily','利用者で試す')+'</div>':''}
  ${offline?'<p>FAMILY1・FAMILY3 は管理者兼用<br>FAMILY2 は利用者専用　パスワードは A</p>':btn('demo','体験版で試す','wide')}</main>`
 }
 const person=i=>h(get(d.members,i)?.name||'未登録')
@@ -194,7 +195,7 @@ function show(title,body,back=''){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-const form=(action,id,body,submit='保存する')=>`<form id="edit" data-kind="${action}" data-id="${id||''}">${body}<div class="submit"><button class="red wide">${submit}</button></div></form>`
+const form=(action,id,body,submit='保存する')=>`<form id="edit" data-kind="${action}" data-id="${id||''}">${body}<div class="submit">${btn('saveForm',submit,'red wide')}</div></form>`
 const address=p=>`<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}">${h(p.address)} ↗</a>`
 const src=i=>cache[i]||'/api/image/'+i
 const pictures=ids=>map(ids,i=>`<img class="photo" src="${src(i)}" alt="添付資料" loading="lazy">`)
@@ -329,10 +330,27 @@ async function compress(file){
     throw Error('圧縮できません。別の画像をお試しください')
   }finally{bmp.close()}
 }
+function ask(message){
+ return new Promise(resolve=>{
+  const pop=document.createElement('dialog')
+  pop.className='ask'
+  pop.innerHTML='<article><p>'+h(message)+'</p><div class="pair"><button type="button">戻る</button><button type="button" class="red">確定</button></div></article>'
+  document.body.append(pop)
+  pop.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>pop.close(i?'yes':'no'))
+  pop.onclose=()=>{pop.remove();resolve(pop.returnValue==='yes')}
+  pop.showModal()
+ })
+}
 async function click(action,el){
  const [a,i,v]=action.split(':')
  const c=get(d?.calls||[],i),e=get(d?.events||[],i)
  switch(a){
+  case 'login':return processForm($('#login'))
+  case 'saveForm':return processForm($('#edit'))
+  case 'quickAdmin':case 'quickFamily':
+   if(!offline)return
+   await enter('FAMILY1','A',true)
+   return switchMode(a==='quickAdmin')
   case 'demo':return enter('FAMILY1','A',true)
   case 'admin':return switchMode(true)
   case 'user':return switchMode(false)
@@ -397,10 +415,10 @@ async function click(action,el){
   case 'reply':return show('追加招集',note(e.name+'　'+dt(e.date)+' '+e.start+'〜'+e.end)+
    map(extras(e),j=>box(line(person(j),btn('yes:'+i+':'+j,'参加','red')+btn('no:'+i+':'+j,'不参加')))))
   case 'yes':case 'no':
-   if(confirm('回答を確定しますか？変更はLINEでご連絡ください'))return save({action:'extraReply',id:i,player:v,value:a==='yes'?'参加':'不参加'})
+   if(await ask('回答を確定しますか？変更はLINEでご連絡ください'))return save({action:'extraReply',id:i,player:v,value:a==='yes'?'参加':'不参加'})
    return
   case 'cancel':case 'stop':
-   if(confirm(a==='cancel'?'イベントを取り消し、集計・アラートから除外しますか？':'招集を取り消しますか？'))return save({action:a,id:i,comment:$('#edit [name=comment]')?.value||''})
+   if(await ask(a==='cancel'?'イベントを取り消し、集計・アラートから除外しますか？':'招集を取り消しますか？'))return save({action:a,id:i,comment:$('#edit [name=comment]')?.value||''})
    return
   case 'score':return scoreEdit(i,v)
   case 'plus':case 'minus':{
@@ -412,7 +430,7 @@ async function click(action,el){
 }
 document.addEventListener('click',e=>{
  const x=e.target.closest('button[data-action]')
- if(x)task(()=>click(x.dataset.action,x))
+ if(x){e.preventDefault();return task(()=>click(x.dataset.action,x))}
 })
 document.addEventListener('input',e=>{if(e.target.closest('.counter'))sum()})
 document.addEventListener('change',e=>{
@@ -438,9 +456,23 @@ document.addEventListener('change',e=>{
 modal.oncancel=e=>{if(busy)e.preventDefault()}
 document.addEventListener('submit',e=>{
  e.preventDefault()
- task(async()=>{
-  const f=e.target,fd=new FormData(f),fields=Object.fromEntries(fd)
-  if(f.id==='login')return enter(fields.family,fields.pass,offline)
+ return task(()=>processForm(e.target))
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing&&e.target.form?.id==='login'){
+  e.preventDefault()
+  return task(()=>processForm(e.target.form))
+ }
+})
+async function processForm(f){
+  if(f.id==='login'){
+   const id=f.elements.namedItem('family').value
+   const pass=f.elements.namedItem('pass').value
+   if(!id.trim()||!pass)throw Error('家族IDとパスワードを入力してください')
+   return enter(id,pass,offline)
+  }
+  if(!f.reportValidity())return
+  const fd=new FormData(f),fields=Object.fromEntries(fd)
   const {kind:action,id}=f.dataset,b={...fields,action,id}
   if(action==='call'||action==='invite')b.players=fd.getAll('players')
   if(action==='call'){
@@ -457,12 +489,11 @@ document.addEventListener('submit',e=>{
   if(action==='event'){
    if(!id)b.date=b.chosen
    b.matches=all('.match').map((r,k)=>({id:r.dataset.key,start:fd.getAll('kick')[k],opponent:fd.getAll('opponent')[k]}))
-   if(!id&&!confirm('選択日の○回答者で確定します。未回答者は追加招集できます。'))return
+   if(!id&&!await ask('選択日の○回答者で確定します。未回答者は追加招集できます。'))return
   }
   if(action==='score')b.score=Object.fromEntries(all('.counter input').map(x=>[x.name,+x.value]))
   await save(b)
- })
-})
+}
 async function boot(){
  if(offline){
   const last=storage.get('demo')

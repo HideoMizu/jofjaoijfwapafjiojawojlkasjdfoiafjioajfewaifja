@@ -120,3 +120,9 @@ output:not(:empty){position:fixed;left:50%;transform:translateX(-50%);bottom:14v
 .modalhead button,.actions button,.menu button,.bar button{touch-action:manipulation}
 @media(min-width:375px) and (min-height:700px){.menu button,.bar button,.actions button{min-height:44px}}
 @media(max-height:500px) and (max-width:599px){.menu svg{display:none}.menu button{font-size:10px;white-space:normal}}
+
+dialog.ask{width:min(90%,380px);height:auto;border-radius:15px}
+dialog.ask p{padding:10px 0 18px}
+.busy dialog.ask button{opacity:1;pointer-events:auto}
+.login .pair{margin-bottom:12px}
+.login .pair button{border:1px solid #ccd1da}

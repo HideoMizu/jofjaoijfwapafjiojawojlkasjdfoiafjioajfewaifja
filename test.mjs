@@ -85,7 +85,11 @@ console.log('Worker, permissions, SQLite, weather mock, scores and fiscal year p
 
 sql.exec('DROP TABLE club; DROP TABLE sessions; DROP TABLE forecast; DROP TABLE photos;')
 auth=''
-await api('login',{family:'FAMILY1',pass:env.FAMILY1_KEY})
+env.FAMILY1_KEY='x'
+await api('login',{family:'テスト0',pass:''},400)
+await api('login',{family:'テスト0',pass:'X'},401)
+await api('login',{family:'テスト0',pass:'x'})
+assert.equal(team.me.name,'テスト0FAMILY')
 await api('login',{family:'テスト0ＦＡＭＩＬＹ',pass:env.FAMILY1_KEY})
 assert.equal(team.me.name,'テスト0FAMILY')
 const lead=auth
@@ -103,6 +107,7 @@ assert(!JSON.stringify(team).includes('hash'))
 auth=''
 await api('login',{family:'FAMILY2',pass:issued},401)
 await api('login',{family:'テスト2family',pass:issued})
+await api('login',{family:'テスト2',pass:issued})
 assert.equal(team.members.find(m=>m.id==='p2').name,'テスト2')
 assert.equal(team.events[0].matches.length,10)
 await api('update',issue,403)
@@ -116,3 +121,14 @@ auth=second
 await api('read',{},401)
 await api('login',{family:'テスト2FAMILY',pass:issued},401)
 console.log('Fresh schema, shared roster, cup, permissions and credential rotation passed')
+
+auth=lead
+env.FAMILY1_KEY=crypto.randomUUID()
+await api('read',{},401)
+await api('login',{family:'テスト0',pass:'x'},401)
+await api('login',{family:'テスト0',pass:env.FAMILY1_KEY})
+for(let n=1;n<=16;n++){
+ const r=await worker.fetch(new Request('https://bbs.test/api/login',{method:'POST',headers:{Origin:'https://bbs.test','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({family:'テスト0',pass:'wrong'})}),env)
+ assert.equal(r.status,n<=15?401:429)
+}
+console.log('Short sign-in, rotation and throttling passed')

@@ -134,7 +134,7 @@ export function apply(d,u,b){
   return
  }
  function ensureUnique(families){
-  const names=families.map(f=>f.name.normalize('NFKC').trim().toUpperCase())
+  const names=families.map(f=>f.name.normalize('NFKC').trim().toUpperCase().replace(/FAMILY$/,'').trim())
   check(new Set(names).size===names.length,'同じ家族名が登録されています')
  }
  function put(list,row){

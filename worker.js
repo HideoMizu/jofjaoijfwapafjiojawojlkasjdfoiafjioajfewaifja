@@ -39,7 +39,10 @@ export default {
    const stmt=(q,...args)=>db.prepare(q).bind(...args)
    const photo=path.startsWith('/api/image/')
    check(photo?req.method==='GET':req.method==='POST'&&req.headers.get('Origin')===url.origin,'不正なリクエスト',403)
-   const session=await hash((req.headers.get('cookie')||'').match(/(?:^|; *)__Host-bbs=([a-f0-9]+)/)?.[1]||'')
+   const token=(req.headers.get('cookie')||'').match(/(?:^|; *)__Host-bbs=([a-f0-9]+)/)?.[1]||''
+   // Rotating the lead secret must also invalidate prior administrator sessions.
+   const sessionKey=raw=>hash(JSON.stringify([raw,env.FAMILY1_KEY||'']))
+   const session=await sessionKey(token)
    if(path==='/api/logout'){
     await stmt('DELETE FROM sessions WHERE token=?',session).run()
     return reply({},200,{'Set-Cookie':cookie('')})
@@ -48,8 +51,21 @@ export default {
    const login=path==='/api/login'
    const norm=v=>String(v??'').normalize('NFKC').trim().toUpperCase()
    const name=login?norm(b.family):''
-   const first=login&&/^.{1,26}FAMILY$/u.test(name)
-   if(login&&(name==='FAMILY1'||first)&&typeof b.pass==='string'&&b.pass.length>=20&&b.pass===env.FAMILY1_KEY){
+   const base=name.replace(/FAMILY$/,'').trim()
+   const first=login&&base.length>0&&base.length<=26&&!/^FAMILY[0-9]+$/.test(base)
+   if(login){
+    check(name&&typeof b.pass==='string'&&b.pass.length>0,'家族名とパスワードを入力してください')
+    const ip=req.headers.get('CF-Connecting-IP')
+    if(ip){
+     const key=await hash(ip)
+     await db.prepare('CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY,until_ms INTEGER,n INTEGER)').run()
+     const now=Date.now()
+     await stmt('DELETE FROM login_attempts WHERE until_ms<=?',now).run()
+     const limit=await stmt('INSERT INTO login_attempts VALUES(?,?,1) ON CONFLICT(ip) DO UPDATE SET n=n+1 RETURNING n',key,now+60000).first()
+     check(limit.n<=15,'少し待ってからもう一度お試しください',429)
+    }
+   }
+   if(login&&(name==='FAMILY1'||first)&&b.pass===env.FAMILY1_KEY){
     if(!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first())){
      await db.batch(schema.map(q=>db.prepare(q)))
     }
@@ -61,23 +77,24 @@ export default {
    const d=JSON.parse(row.body)
    let u,headers={}
    if(path==='/api/login'){
-    const matches=d.families.filter(f=>norm(f.name)===name)
+    let matches=d.families.filter(f=>norm(f.name)===name)
+    if(!matches.length&&base)matches=d.families.filter(f=>norm(f.name)===base+'FAMILY')
     u=matches.length===1?matches[0]:null
     const lead=get(d.families,'FAMILY1')
     const setup=first&&!matches.length&&!d.rosterLoaded&&lead.name===lead.id
     if(setup)u=lead
     const secret=u&&(u.hash||env[u.id+'_KEY'])
-    const good=u&&typeof b.pass==='string'&&b.pass.length>=20&&secret&&
+    const good=u&&secret&&
       (u.hash?await hash(b.pass)===u.hash:b.pass===secret)
     check(good,'家族名またはパスワードを確認してください',401)
     if(setup){
-     lead.name=name
+     lead.name=base+'FAMILY'
      check((await stmt('UPDATE club SET body=?,rev=rev+1 WHERE id=1 AND rev=?',JSON.stringify(d),row.rev).run()).meta.changes,'再度ログインしてください',409)
      row.rev++
     }
     const raw=uid()+uid()
     await stmt('DELETE FROM sessions WHERE expires<?',Date.now()).run()
-    await stmt('INSERT INTO sessions VALUES(?,?,?)',await hash(raw),u.id,Date.now()+2592000000).run()
+    await stmt('INSERT INTO sessions VALUES(?,?,?)',await sessionKey(raw),u.id,Date.now()+2592000000).run()
     headers={'Set-Cookie':cookie(raw)}
    }else{
     const s=await stmt('SELECT family FROM sessions WHERE token=? AND expires>?',session,Date.now()).first()

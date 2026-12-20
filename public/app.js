@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=136'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=137'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -106,7 +106,7 @@ async function save(body){
 }
 function login(){
  return `<main class="login">${btn('help','HELP','help')}${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン ・ 共有DB'}</p>
- <form id="login">${input('family','家族名',offline?'FAMILY1':'','text','placeholder="家族名（〇〇FAMILY）" autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
+ <form id="login">${input('family','家族名',offline?'FAMILY1':'','text','placeholder="名前だけでOK" autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
  ${btn('login','ログイン','red wide')}</form>
  ${offline?'<div class="pair">'+btn('quickAdmin','管理者で試す')+btn('quickFamily','利用者で試す')+'</div>':''}
  ${rosterImport()}
@@ -198,7 +198,7 @@ function render(){
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.6</footer></main>'
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.7</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -390,7 +390,7 @@ function help(){
  const popup=document.createElement('dialog')
  popup.className='ask'
  const context=modal.open?modal.querySelector('h2').textContent:''
- const message=helpText[context]||(!d||mode==='choose'?(offline?'体験版は FAMILY1 で両画面、FAMILY2 で利用者画面を確認できます。':'登録された家族名とパスワードでログインします。'):admin?
+ const message=helpText[context]||(!d||mode==='choose'?(offline?'体験版は FAMILY1 で両画面、FAMILY2 で利用者画面を確認できます。':'家族名の末尾の FAMILY は省略できます。パスワードは大文字・小文字を区別します。'):admin?
  '招集 → 日別の回答数 → イベント設定 → 試合を追加 → 得点登録の順です。行を押すと下に詳細が開き、再度押すと閉じます。変更や追加招集は詳細の右下です。未回答は期限を過ぎると赤くなります。':
  '招集を押し、子どもごとに全日程で○参加・▲未定・×不参加を選んで保存します。「あと」は必要人数までの不足数です。イベントの行を押すと参加者・写真・結果を確認できます。欠席連絡はLINEでお願いします。')
  popup.innerHTML='<article><h2>HELP ・ '+h(context||'ホーム')+'</h2>'+note(message)+'<button type="button" class="red wide">閉じる</button></article>'

@@ -138,10 +138,14 @@ function alerts(){
  }
  return rows.length?'<aside>'+rows.join('')+'</aside>':empty('✓　現在、要対応の項目はありません')
 }
-const familyLabel=name=>h(String(name||'').replace(/family$/i,'Family'))
+function familyLabel(f){
+ if(!f)return '未登録'
+ const name=/^FAMILY[0-9]+$/i.test(f.name)?d.members.find(m=>m.family===f.id)?.name||f.name:f.name
+ return h(name.replace(/family$/i,'').trim()+'Family')
+}
 function header(){
  const kids=admin?'':d.members.filter(m=>m.family===d.me.id&&m.status==='在籍').map(m=>person(m.id)).join('・')
- const profile=familyLabel(d.me.name)+(kids?'<span class="kids">('+kids+')</span>':'')
+ const profile=familyLabel(d.me)+(kids?'<span class="kids">('+kids+')</span>':'')
  return `<header><div class="bar">${logo}${btn('profile',profile+' ▾','profile')}
  ${d.me.admin?btn(admin?'user':'admin',admin?'利用者画面へ':'管理者画面へ'):''}${btn('help','HELP','help')}${btn('refresh',icon('refresh')+'<span class="sr">更新</span>')}</div>
  ${admin?`<div class="menu">${map([['call','招集'],['list','選手一覧'],['rank','得点ランキング']],([a,s])=>btn(a,icon(a)+s))}</div>`:''}</header>`
@@ -503,7 +507,7 @@ async function click(action,el){
     }
    },()=>toast('位置情報を取得できませんでした'))
   case 'list':return show('選手一覧',rosterImport()+btn('member','＋ 選手登録','wide')+map(d.members,m=>btn('member:'+m.id,
-   line('<b>'+person(m.id)+'<span class="parent">('+familyLabel(get(d.families,m.family)?.name)+')</span></b>',(m.birth?'約'+age(m.birth)+'歳':'—')+'　'+gradeText(m)+'　'+m.status),'wide')))
+   line('<b>'+person(m.id)+'<span class="parent">('+familyLabel(get(d.families,m.family))+')</span></b>',(m.birth?'約'+age(m.birth)+'歳':'—')+'　'+gradeText(m)+'　'+m.status),'wide')))
   case 'rank':return show('年度得点ランキング','<h2>'+fy(today())+'年度</h2>'+small('4月から翌年3月まで ・ 自軍選手のみ')+
    (map(d.rank,([i,n],j)=>box(line((d.rank.findIndex(x=>x[1]===n)+1)+'位　'+person(i),'<b>'+n+' 点</b>')))||empty('得点記録なし')))
   case 'grade':{

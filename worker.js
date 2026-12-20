@@ -79,7 +79,8 @@ export default {
    let u,headers={}
    if(path==='/api/login'){
     let matches=d.families.filter(f=>norm(f.name)===name)
-    if(!matches.length&&base)matches=d.families.filter(f=>norm(f.name)===base+'FAMILY')
+    if(!matches.length&&base)matches=d.families.filter(f=>norm(f.name).replace(/FAMILY$/,'').trim()===base)
+    if(shared&&!matches.length&&base)matches=d.families.filter(f=>f.name===f.id&&norm(d.members.find(m=>m.family===f.id)?.name)===base)
     u=matches.length===1?matches[0]:null
     const lead=get(d.families,'FAMILY1')
     const setup=first&&!matches.length&&!d.rosterLoaded&&lead.name===lead.id

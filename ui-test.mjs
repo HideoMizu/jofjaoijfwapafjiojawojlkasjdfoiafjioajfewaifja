@@ -45,7 +45,7 @@ for(const a of ['call','member','list','template','template:notice','template:op
  modal.close()
 }
 await click('list')
-assert(modal.innerHTML.includes('(FAMILY1)'))
+assert(modal.innerHTML.includes('(選手01Family)'))
 modal.close()
 await click('user')
 assert(root.innerHTML.includes('(選手01・選手02)'))

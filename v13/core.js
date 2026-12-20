@@ -25,33 +25,33 @@ export const pending=(c,i)=>c.slots.some(s=>!c.answers[i]?.[s.date])
 export const participants=e=>[...e.players,...e.extra.filter(i=>e.replies[i]==='参加')]
 export const total=r=>Object.entries(r).reduce((n,[i,v])=>i==='against'?n:n+v,0)
 export function seed(sample=false){
- const d={families:[1,2,3].map(n=>({id:'FAMILY'+n,name:'FAMILY'+n,admin:n!==2})),
- members:['はると','かずき','おおとよ','ゆたか'].map((name,j)=>({id:'p'+j,name,family:'FAMILY'+[1,1,2,3][j],birth:sample?[(fy(today())-8)+'-09',(fy(today())-10)+'-01',(fy(today())-11)+'-05',(fy(today())-8)+'-08'][j]:'',status:'在籍'})),
- places:[],templates:[],calls:[],events:[]}
- if(!sample)return d
- d.places=[{id:'river',name:'多摩川グラウンド',address:'東京都大田区 多摩川緑地',lat:35.548,lng:139.703,images:[]},
- {id:'park',name:'萩中公園',address:'東京都大田区萩中3丁目26-46',lat:35.55,lng:139.737,images:[]}]
- d.templates=[{id:'t',name:'リーグ戦の持ち物',one:'水筒・すね当て・着替えを持参してください。',two:'集合場所はグラウンド入口です。'}]
- const players=d.members.map(m=>m.id)
- ;['大田区リーグ戦','冬の交流会','ジュニアカップ','多摩川交流戦','区民大会','地区リーグ'].forEach((name,j)=>{
-  const n=[7,11,5,2,-1,-8][j],date=today(n)
-  const slots=[0,1].map(k=>({date:today(n+k),start:'09:00',end:'14:00'}))
-  const c={id:'c'+j,name,place:j%2?'park':'river',deadline:today([2,0,-1,-2,-4,-10][j]),need:3,players:[...players],answers:{},slots}
-  for(const i of players)if(j>=3||i==='p2'||i==='p3')c.answers[i]={[date]:'○',[today(n+1)]:i==='p3'?'△':'○'}
-  d.calls.push(c)
-  if(j<3)return
-  c.event='e'+j
-  const e={id:c.event,call:c.id,chosen:date,name,place:c.place,date,start:'09:00',end:'14:00',meet:'08:15',players:[...players],extra:[],replies:{},images:[],one:d.templates[0].one,two:d.templates[0].two,comment:'',matches:[],cancelled:false}
-  for(const [k,opponent] of ['蒲田FC','大森SC'].entries()){
-   const m={id:uid(),start:k?'11:30':'09:00',opponent,history:[]}
-   if(j===5||j===4&&!k){
-    m.score={p0:1,p1:2,p2:0,p3:0,own:0,against:k?2:1}
-    m.history.push({by:'FAMILY1',at:date+'T04:00:00Z',after:m.score,before:null})
-   }
-   e.matches.push(m)
-  }
-  d.events.push(e)
+ const d={families:[],members:[],places:[],events:[],calls:[],templates:[]}
+ const grades=[2,5,2,2,2,2,2,2,2,2,2,2,2,2,1,3,4,4,4]
+ grades.forEach((g,j)=>{
+  const n=j===0?1:j, family='FAMILY'+n
+  if(j!==1)d.families.push({id:family,name:family,admin:n===1||n===3})
+  const birth=j%3===1?(2021-g)+'-01':(2020-g)+'-04'
+  d.members.push({id:'p'+j,name:'選手'+String(j+1).padStart(2,'0'),family,birth,status:'在籍'})
  })
+ const base='https://www.city.ota.tokyo.jp/shisetsu/'
+ d.places=[
+ ['showa','昭和島グラウンド','昭和島2-3-1',35.57439,139.7521,'昭和島二丁目公園 少年サッカー場','sports/soccer/foot_shouwajima'],
+ ['hagi','萩中小学校','本羽田3-4-22',35.54903,139.73865,'大田区立萩中小学校','shougakkou/haginaka'],
+ ['school','新宿小（校庭）','蒲田本町1-5-1',35.55724,139.71595,'大田区立新宿小学校','shougakkou/shinshuku'],
+ ['second','新宿小（２グラ）','蒲田本町1-5-1',35.55724,139.71595,'大田区立新宿小学校','shougakkou/shinshuku','校庭に隣接する第2グラウンド。地図は学校の代表地点です。'],
+ ['roku','六郷グラウンド','西六郷4丁目地先',35.54038,139.70477,'多摩川緑地サッカー場','sports/soccer/tamagawaryokuchi_soccer'],
+ ['heiwa','平和島グラウンド','平和島4-2-2',35.58269,139.74345,'平和島公園','park/heiwajima','要確認 ・ 平和島公園の所在地で仮登録しています。'],
+ ['gas','ガス橋グラウンド','下丸子2〜4丁目地先',35.56408,139.68028,'多摩川ガス橋緑地球技場','sports/soccer/tamagawagasbashi_soccer']
+ ].map(([id,name,a,lat,lng,official,path,info])=>({id,name,address:'東京都大田区'+a,lat,lng,official,source:base+path+'.html',info,images:[]}))
+ if(!sample)return d
+ const players=d.members.filter((m,i)=>grades[i]<=2).map(m=>m.id)
+ const makeCall=(id,name,dates,deadline)=>({id,name,place:'second',deadline,need:8,players:[...players],answers:{},slots:dates.map(date=>({date,start:'09:00',end:'15:00'}))})
+ const old=makeCall('dec','ボンバーズカップ',['2026-12-19','2026-12-20'],'2026-12-18')
+ old.event='cup'
+ d.calls.push(old,makeCall('jan','ボンバーズカップ第二回（サンプル）',['2027-01-16','2027-01-17'],'2027-01-12'))
+ d.events.push({id:'cup',call:old.id,chosen:'2026-12-19',date:'2026-12-19',finished:true,name:old.name,
+  place:old.place,start:'09:00',end:'15:00',meet:'08:30',players:[],invitees:players,
+  extra:[],replies:{},images:[],one:'',two:'',comment:'終了済み。開催日は12/19で仮置き。出席・対戦結果は未入力です。',matches:[],cancelled:false})
  return d
 }
 export function project(d,u,admin){
@@ -61,12 +61,12 @@ export function project(d,u,admin){
  const calls=d.calls.filter(c=>!c.event&&!c.cancelled&&c.players.some(mine)).map(c=>({...c,
    players:c.players.filter(mine),counts:Object.fromEntries(c.slots.map(s=>[s.date,count(c,s.date)])),
    answers:Object.fromEntries(Object.entries(c.answers).filter(([i])=>mine(i)))}))
- const events=d.events.filter(e=>[...e.players,...e.extra].some(mine)).map(e=>({...e,
-   extra:e.extra.filter(i=>mine(i)||e.replies[i]==='参加'),
+ const events=d.events.filter(e=>[...e.players,...e.extra,...(e.invitees||[])].some(mine)).map(e=>({...e,
+   invitees:undefined,extra:e.extra.filter(i=>mine(i)||e.replies[i]==='参加'),
    replies:Object.fromEntries(Object.entries(e.replies).filter(([i,v])=>mine(i)||v==='参加')),
    matches:e.matches.map(({history,...m})=>m)}))
  const places=d.places.filter(p=>[...calls,...events].some(x=>x.place===p.id))
- const visible=new Set([...events.flatMap(participants),...ranking(d,fy(today())).map(([i])=>i)])
+ const visible=new Set(events.flatMap(participants))
  return {me,calls,events,places,members:d.members.filter(m=>mine(m)||visible.has(m.id)).map(m=>mine(m)?m:{id:m.id,name:m.name})}
 }
 export function apply(d,u,b){
@@ -150,6 +150,11 @@ export function apply(d,u,b){
   check(selected&&range(b)&&time(b.meet)&&b.meet<=b.start,'日時と集合時間を確認してください')
   check(e||b.date===selected.date,'候補日から選択してください')
   const players=e?e.players:call.players.filter(i=>call.answers[i]?.[b.chosen]==='○')
+  if(e?.invitees&&b.attended){
+   check(b.attended.every(i=>e.invitees.includes(i)))
+   check(!e.matches.some(m=>m.score)||JSON.stringify(e.players)===JSON.stringify(b.attended),'得点確定後の出席者は変更できません')
+   players.splice(0,players.length,...unique(b.attended))
+  }
   const matches=b.matches.map(m=>{
    const old=e&&get(e.matches,m.id)
    check(!m.id||old)

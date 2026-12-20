@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=135'
+import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=136'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -106,7 +106,7 @@ async function save(body){
 }
 function login(){
  return `<main class="login">${btn('help','HELP','help')}${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン ・ 共有DB'}</p>
- <form id="login">${input('family','家族ID','FAMILY1','text','autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
+ <form id="login">${input('family','家族名',offline?'FAMILY1':'','text','placeholder="家族名（〇〇FAMILY）" autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
  ${btn('login','ログイン','red wide')}</form>
  ${offline?'<div class="pair">'+btn('quickAdmin','管理者で試す')+btn('quickFamily','利用者で試す')+'</div>':''}
  ${rosterImport()}
@@ -198,7 +198,7 @@ function render(){
   '<h2>過去のイベント</h2>'+eventTable(events.filter(finished).reverse())+
   (admin&&closed.length?'<details><summary>確定・取消済みの招集　'+closed.length+'</summary>'+callTable(closed)+'</details>':'')+
   (admin?'<div class="bottom">'+btn('member','選手の登録')+btn('place','場所の登録')+btn('template','テンプレの登録')+'</div>':'')+
-  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.5</footer></main>'
+  '<footer>'+(demo?'体験版 ・ 入力は再読込でリセット':'天気予報提供　<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>')+'　v13.6</footer></main>'
 }
 function show(title,body,back=''){
  modal.innerHTML='<div class="modalhead">'+(back?btn(back,'‹ 戻る'):'')+'<h2>'+title+'</h2>'+btn('help','HELP','help')+btn('close','閉じる')+'</div><article>'+body+'</article>'
@@ -336,7 +336,7 @@ function directory(type,id){
 function memberEdit(id){
  const m=get(d.members,id)||{}
  show('選手登録',form('member',id,input('name','ニックネーム',m.name)+select('birth','生年・区分',Array.from({length:18},(_,j)=>Number(today().slice(0,4))-j).flatMap(y=>[{id:y+'-01',name:y+'年 1〜3月'},{id:y+'-04',name:y+'年 4〜12月'}]),m.birth?m.birth.slice(0,4)+(m.birth.slice(5)<'04'?'-01':'-04'):'')+
- select('family','家族（兄弟は同じ家族を選択）',d.families.map(x=>({id:x.id,name:x.name+' / '+x.id})),m.family)+
+ select('family','家族（兄弟は同じ家族を選択）',d.families.map(x=>({id:x.id,name:x.name})),m.family)+
  btn('family','家族グループの作成・名字の変更','wide')+select('status','在籍区分',['在籍','退団','卒団'].map(id=>({id,name:id})),m.status||'在籍','')))
 }
 const scoreName=i=>i==='own'?'相手オウンゴール':i==='against'?'対戦相手':person(i)
@@ -384,13 +384,13 @@ const helpText={
  '年度得点ランキング':'4月〜翌3月の確定済みの個人得点です。相手の得点とオウンゴールは含みません。',
  '追加招集':'確定日に追加参加できる選手を選びます。対象家庭が参加を選ぶと参加者に加わります。',
  '追加招集の回答':'参加または不参加を選びます。確定後の変更はLINEでお知らせください。',
- '家族グループ':'家族IDを登録して兄弟を紐付けます。管理権限を付けると利用者と管理者を切り替えられます。'
+ '家族グループ':'ログインに使う家族名を登録して兄弟を紐付けます。管理権限を付けると利用者と管理者を切り替えられます。'
 }
 function help(){
  const popup=document.createElement('dialog')
  popup.className='ask'
  const context=modal.open?modal.querySelector('h2').textContent:''
- const message=helpText[context]||(!d||mode==='choose'?'体験版は FAMILY1 で両画面、FAMILY2 で利用者画面を確認できます。':admin?
+ const message=helpText[context]||(!d||mode==='choose'?(offline?'体験版は FAMILY1 で両画面、FAMILY2 で利用者画面を確認できます。':'登録された家族名とパスワードでログインします。'):admin?
  '招集 → 日別の回答数 → イベント設定 → 試合を追加 → 得点登録の順です。行を押すと下に詳細が開き、再度押すと閉じます。変更や追加招集は詳細の右下です。未回答は期限を過ぎると赤くなります。':
  '招集を押し、子どもごとに全日程で○参加・▲未定・×不参加を選んで保存します。「あと」は必要人数までの不足数です。イベントの行を押すと参加者・写真・結果を確認できます。欠席連絡はLINEでお願いします。')
  popup.innerHTML='<article><h2>HELP ・ '+h(context||'ホーム')+'</h2>'+note(message)+'<button type="button" class="red wide">閉じる</button></article>'
@@ -451,7 +451,7 @@ async function click(action,el){
   case 'demo':return enter('FAMILY1','A',true)
   case 'admin':return switchMode(true)
   case 'user':return switchMode(false)
-  case 'profile':return show(h(d.me.name),note(d.me.id+' ・ '+(admin?'管理者':'利用者'))+btn('logout','ログアウト','wide'))
+  case 'profile':return show(h(d.me.name),note((admin?'管理者':'利用者'))+btn('logout','ログアウト','wide'))
   case 'logout':
    Object.values(cache).forEach(x=>URL.revokeObjectURL(x));cache={}
    if(!demo)await api('logout')
@@ -465,11 +465,11 @@ async function click(action,el){
   case 'close':return modal.close()
   case 'call':return callEdit(i)
   case 'member':return memberEdit(i)
-  case 'keys':return show('家族別パスワード',map(d.families.filter(x=>x.id!=='FAMILY1'),x=>btn('issue:'+x.id,h(x.name)+' ・ '+h(x.id),'wide')))
+  case 'keys':return show('家族別パスワード',map(d.families.filter(x=>x.id!=='FAMILY1'),x=>btn('issue:'+x.id,h(x.name),'wide')))
   case 'issue':
-   if(await ask(i+' のパスワードを発行しますか？ 以前のパスワードとログインは無効になります。'))return save({action:'issue',id:i})
+   if(await ask(get(d.families,i).name+' のパスワードを発行しますか？ 以前のパスワードとログインは無効になります。'))return save({action:'issue',id:i})
    return
-  case 'family':return show('家族グループ',form('family','',input('code','家族ID（半角英数字）')+input('name','名字・表示名')+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>名字の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name)+' ・ '+h(x.id),'wide')))
+  case 'family':return show('家族グループ',form('family','',input('name','家族名（ログインに使用）')+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>名字の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name),'wide')))
   case 'rename':return show('名字の変更',form('rename',i,input('name','名字・表示名',get(d.families,i).name)))
   case 'place':case 'template':return directory(a,i)
   case 'here':
@@ -579,7 +579,7 @@ async function processForm(f){
   if(f.id==='login'){
    const id=f.elements.namedItem('family').value
    const pass=f.elements.namedItem('pass').value
-   if(!id.trim()||!pass)throw Error('家族IDとパスワードを入力してください')
+   if(!id.trim()||!pass)throw Error('家族名とパスワードを入力してください')
    return enter(id,pass,offline)
   }
   if(!f.reportValidity())return
@@ -590,7 +590,7 @@ async function processForm(f){
    b.need=Number(b.need)
    b.slots=fd.getAll('date').map((date,k)=>({date,start:b.start,end:b.end}))
   }
-  if(action==='family'){b.manager=fd.has('manager');b.code=b.code.trim().toUpperCase()}
+  if(action==='family'){b.manager=fd.has('manager');b.code=uid().toUpperCase()}
   if(action==='answer'){
    b.answers={}
    const c=get(d.calls,id)

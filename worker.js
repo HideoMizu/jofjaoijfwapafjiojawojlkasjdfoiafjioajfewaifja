@@ -45,23 +45,36 @@ export default {
     return reply({},200,{'Set-Cookie':cookie('')})
    }
    const b=photo||path==='/api/upload'?{}:await req.json()
-   if(path==='/api/login'&&b.family==='FAMILY1'&&typeof b.pass==='string'&&b.pass.length>=20&&b.pass===env.FAMILY1_KEY){
+   const login=path==='/api/login'
+   const norm=v=>String(v??'').normalize('NFKC').trim().toUpperCase()
+   const name=login?norm(b.family):''
+   const first=login&&/^.{1,26}FAMILY$/u.test(name)
+   if(login&&(name==='FAMILY1'||first)&&typeof b.pass==='string'&&b.pass.length>=20&&b.pass===env.FAMILY1_KEY){
     if(!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first())){
      await db.batch(schema.map(q=>db.prepare(q)))
     }
     await stmt('INSERT OR IGNORE INTO club VALUES(1,1,?)',JSON.stringify(seed())).run()
    }
+   if(login&&!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first()))return reply({error:'家族名またはパスワードを確認してください'},401)
    const row=await db.prepare('SELECT * FROM club WHERE id=1').first()
    check(row,'ログインしてください',401)
    const d=JSON.parse(row.body)
    let u,headers={}
    if(path==='/api/login'){
-    const code=String(b.family).toUpperCase()
-    u=get(d.families,code)
-    const secret=u?.hash||env[code+'_KEY']
+    const matches=d.families.filter(f=>norm(f.name)===name)
+    u=matches.length===1?matches[0]:null
+    const lead=get(d.families,'FAMILY1')
+    const setup=first&&!matches.length&&!d.rosterLoaded&&lead.name===lead.id
+    if(setup)u=lead
+    const secret=u&&(u.hash||env[u.id+'_KEY'])
     const good=u&&typeof b.pass==='string'&&b.pass.length>=20&&secret&&
       (u.hash?await hash(b.pass)===u.hash:b.pass===secret)
-    check(good,'家族IDまたはパスワードを確認してください',401)
+    check(good,'家族名またはパスワードを確認してください',401)
+    if(setup){
+     lead.name=name
+     check((await stmt('UPDATE club SET body=?,rev=rev+1 WHERE id=1 AND rev=?',JSON.stringify(d),row.rev).run()).meta.changes,'再度ログインしてください',409)
+     row.rev++
+    }
     const raw=uid()+uid()
     await stmt('DELETE FROM sessions WHERE expires<?',Date.now()).run()
     await stmt('INSERT INTO sessions VALUES(?,?,?)',await hash(raw),u.id,Date.now()+2592000000).run()

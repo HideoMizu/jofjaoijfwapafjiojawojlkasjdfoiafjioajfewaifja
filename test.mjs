@@ -86,6 +86,8 @@ console.log('Worker, permissions, SQLite, weather mock, scores and fiscal year p
 sql.exec('DROP TABLE club; DROP TABLE sessions; DROP TABLE forecast; DROP TABLE photos;')
 auth=''
 await api('login',{family:'FAMILY1',pass:env.FAMILY1_KEY})
+await api('login',{family:'テスト0ＦＡＭＩＬＹ',pass:env.FAMILY1_KEY})
+assert.equal(team.me.name,'テスト0FAMILY')
 const lead=auth
 const roster={action:'roster',names:Array.from({length:19},(_,i)=>'テスト'+i)}
 await api('update',{...roster,adminMode:false},403)
@@ -99,7 +101,8 @@ const issue={action:'issue',id:'FAMILY2'}
 const {issued}=await api('update',issue)
 assert(!JSON.stringify(team).includes('hash'))
 auth=''
-await api('login',{family:'FAMILY2',pass:issued})
+await api('login',{family:'FAMILY2',pass:issued},401)
+await api('login',{family:'テスト2family',pass:issued})
 assert.equal(team.members.find(m=>m.id==='p2').name,'テスト2')
 assert.equal(team.events[0].matches.length,10)
 await api('update',issue,403)
@@ -111,5 +114,5 @@ assert.equal(team.members[2].name,'テスト2')
 await api('update',issue)
 auth=second
 await api('read',{},401)
-await api('login',{family:'FAMILY2',pass:issued},401)
+await api('login',{family:'テスト2FAMILY',pass:issued},401)
 console.log('Fresh schema, shared roster, cup, permissions and credential rotation passed')

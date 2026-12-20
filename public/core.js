@@ -120,7 +120,7 @@ export function apply(d,u,b){
   const names=b.names.map(n=>str(n,24))
   for(const [j,m] of initial.members.entries()){
    const current=get(d.members,m.id)
-   check(current?.family===m.family&&current.name===m.name&&get(d.families,m.family)?.name===m.family,'登録済みの選手・家族は上書きできません')
+   check(current?.family===m.family&&current.name===m.name&&(get(d.families,m.family)?.name===m.family||m.family==='FAMILY1'&&get(d.families,m.family)?.name===names[0]+'FAMILY'),'登録済みの選手・家族は上書きできません')
   }
   check(!get(d.events,'cup')&&!initial.calls.some(c=>get(d.calls,c.id))&&get(d.places,'second'),'既存の大会と重複しています')
   initial.members.forEach((m,j)=>{
@@ -129,8 +129,13 @@ export function apply(d,u,b){
   })
   d.calls.push(...initial.calls)
   d.events.push(...initial.events)
+  ensureUnique(d.families)
   d.rosterLoaded=true
   return
+ }
+ function ensureUnique(families){
+  const names=families.map(f=>f.name.normalize('NFKC').trim().toUpperCase())
+  check(new Set(names).size===names.length,'同じ家族名が登録されています')
  }
  function put(list,row){
   const prev=get(list,id)
@@ -148,12 +153,14 @@ export function apply(d,u,b){
   const family=get(d.families,id)
   check(family)
   family.name=str(b.name,32)
+  ensureUnique(d.families)
   return
  }
  if(action==='family'){
   const code=str(b.code,32).toUpperCase()
   check(/^[A-Z0-9_-]+$/.test(code)&&!get(d.families,code),'別の家族IDを指定してください')
   d.families.push({id:code,name:str(b.name,32),admin:b.manager===true})
+  ensureUnique(d.families)
   return
  }
  if(action==='place'){

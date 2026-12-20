@@ -1,233 +1,310 @@
-/* Soccer Team Manager v11 rebuild - action-first mobile app */
-const APP_VERSION="v11.9";
-const API_URL="https://soccer-api.hideo-mizutani.workers.dev";
-const TEAM_ACCESS_KEY="ABC";
-const KEY="soccerManager.v11";
-const OLDKEYS=["soccerManager.v10","soccerManager.v9","soccerManager.v8","soccerTeamManager.v8","soccerTeamManager.v7"];
-const POLL_MS=60000;
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
-const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const isoNow=()=>new Date().toISOString();
-const today=()=>new Date().toISOString().slice(0,10);
-const schoolYear=(d=today())=>{const x=new Date(d+"T00:00:00");return x.getMonth()+1>=4?x.getFullYear():x.getFullYear()-1};
-const grade=y=>Math.max(1,schoolYear()-Number(y)+1);
-const fiscalYear=d=>schoolYear(d||today());
-const monthKey=(d=today())=>d.slice(0,7);
-const asDate=d=>new Date(d+"T00:00:00");
-const daysTo=d=>Math.round((asDate(d)-asDate(today()))/86400000);
-const timeText=o=>`${o.startTime||""}-${o.endTime||""}`.replace(/^-|-$/g,"");
-const jpDay=d=>"日月火水木金土"[asDate(d).getDay()];
-function dayLabel(d){const n=daysTo(d);if(n===0)return "今日";if(n===1)return "明日";if(n===2)return "明後日";if(n<0)return `${Math.abs(n)}日前`;return `${n}日後`}
-function monthListFromFiscal(){const fy=schoolYear();const arr=[];for(let m=4;m<=15;m++){const y=m<=12?fy:fy+1;const mm=((m-1)%12)+1;const k=`${y}-${String(mm).padStart(2,"0")}`;if(k<=monthKey())arr.push(k)}return arr}
-function clone(x){return JSON.parse(JSON.stringify(x))}
-function roleRank(r){return {general:1,admin:2,accounting:3,super:4}[r]||0}
-function roleAtLeast(r){return roleRank(currentUser?.role)>=roleRank(r)}
-function roleLabel(r){return {super:"システム管理者",accounting:"会計管理者",admin:"管理者",general:"一般"}[r]||r}
-const sampleData={meta:{version:APP_VERSION,updatedAt:isoNow()},team:{id:"team1",name:"BBS",secret:TEAM_ACCESS_KEY,paidUntil:"2027-03-31"},users:[{id:"u_suitani",name:"スイタニ",password:"11111",role:"accounting",memberIds:["m1","m2"]},{id:"u_yamada",name:"ヤマダ",password:"11111",role:"admin",memberIds:["m3","m4"]},{id:"u_mizutani",name:"みずたに",password:"11111",role:"admin",memberIds:["m_miz_kazuki","m_miz_haruto"]},{id:"u_general",name:"一般ユーザー",password:"11111",role:"general",memberIds:[]},{id:"u_suzuki",name:"スズキ",password:"11111",role:"general",memberIds:["m5","m6"]}],members:[{id:"m1",nickname:"カズキ",entranceYear:2022,userId:"u_suitani"},{id:"m2",nickname:"ハルト",entranceYear:2024,userId:"u_suitani"},{id:"m3",nickname:"ユウト",entranceYear:2023,userId:"u_yamada"},{id:"m4",nickname:"ソウタ",entranceYear:2025,userId:"u_yamada"},{id:"m_miz_kazuki",nickname:"かずき",entranceYear:2021,userId:"u_mizutani"},{id:"m_miz_haruto",nickname:"はると",entranceYear:2025,userId:"u_mizutani"},{id:"m5",nickname:"レン",entranceYear:2022,userId:"u_suzuki"},{id:"m6",nickname:"アオイ",entranceYear:2024,userId:"u_suzuki"}],uniformTypes:["赤","青"],uniforms:[{id:"uni1",type:"赤",number:"1",holderId:"m1",status:"現物あり",history:[]},{id:"uni2",type:"赤",number:"2",holderId:"m3",status:"現物あり",history:[]},{id:"uni3",type:"青",number:"1",holderId:"",status:"管理者保有",history:[]}],templates:{item:[{id:"it1",title:"基本セット",body:"ボール、すね当て、靴下"}],note:[{id:"nt1",title:"夏",body:"十分な水分や冷却グッズ持参等、各自での熱中症対策をお願いします。"}],place:[{id:"pl1",title:"森ケ崎"},{id:"pl2",title:"六郷土手"},{id:"pl3",title:"新宿校庭"},{id:"pl4",title:"新宿2グラ"}],opponent:[{id:"op1",title:"A小"},{id:"op2",title:"BFC"}]},subteams:[{id:"st1",name:"Aチーム",memberIds:["m1","m3","m5"]}],games:[{id:"g1",name:"練習試合",date:"2026-06-06",place:"森ケ崎",startTime:"12:00",endTime:"17:00",deadline:"2026-06-05",minPlayers:8,uniforms:["赤"],opponents:["A小"],items:"ボール、すね当て、靴下",notes:"十分な水分や冷却グッズ持参等、各自での熱中症対策をお願いします。",callMemberIds:["m1","m2","m3","m4"],matches:[]},{id:"g2",name:"交流戦",date:"2026-06-14",place:"六郷土手",startTime:"09:00",endTime:"12:00",deadline:"2026-06-13",minPlayers:8,uniforms:["青"],opponents:["BFC"],items:"ボール、すね当て、靴下",notes:"集合は8:40です。",callMemberIds:["m1","m3","m5"],matches:[]}],callReplies:[{gameId:"g1",memberId:"m1",answer:"参加",at:isoNow()},{gameId:"g1",memberId:"m2",answer:"保留",at:isoNow()}],practices:[{id:"p1",date:"2026-06-07",place:"新宿校庭",startTime:"09:00",endTime:"12:00",targetGrades:[1,2,3,4],subteamIds:[]}],practiceAbsences:[],payments:[],notices:[],weather:{area:"第一小学校エリア（大田区）",lat:35.5613,lon:139.7160,updatedAt:"",daily:{}},teamContinuations:[]};
-let db=loadLocal(),currentUser=null,page="login",adminTab="dashboard",editingId="",modal="",syncStatus="warn",syncMsg="共有DB確認中",remoteTimer=null,saveTimer=null,remoteBusy=false;
-function normalize(d){
-  d=d||{};d.meta=d.meta||{};d.meta.version=APP_VERSION;d.team=d.team||clone(sampleData.team);
-  d.users=d.users||[];d.members=d.members||[];d.uniformTypes=d.uniformTypes||["赤","青"];d.uniforms=(d.uniforms||[]).map(u=>normalizeUniform(u));
-  d.templates=d.templates||{};["item","note","place","opponent"].forEach(k=>d.templates[k]=d.templates[k]||[]);
-  d.subteams=d.subteams||[];
-  d.games=(d.games||[]).map(g=>({...g,callMemberIds:g.callMemberIds||[],matches:g.matches||[],uniforms:g.uniforms||[],opponents:g.opponents||[]}));
-  d.callReplies=d.callReplies||[];
-  d.practices=(d.practices||[]).map(p=>({...p,targetGrades:p.targetGrades||[],subteamIds:p.subteamIds||[]}));
-  d.practiceAbsences=d.practiceAbsences||[];d.payments=d.payments||[];
-  d.notices=(d.notices||[]).map(n=>({...n,targets:n.targets||{},appendLog:n.appendLog||[],acks:n.acks||[],replies:n.replies||[]}));
-  d.weather=d.weather||{area:"第一小学校エリア（大田区）",lat:35.5613,lon:139.7160,updatedAt:"",daily:{}};
-  d.weather.area=d.weather.area||"第一小学校エリア（大田区）";d.weather.lat=d.weather.lat||35.5613;d.weather.lon=d.weather.lon||139.7160;d.weather.daily=d.weather.daily||{};
-  d.teamContinuations=d.teamContinuations||[];
-  d.users.forEach(u=>{u.memberIds=u.memberIds||d.members.filter(m=>m.userId===u.id).map(m=>m.id);if(!u.password||['111','222','333'].includes(String(u.password)))u.password='11111'});
-  function ensureUser(id,name,role,memberIds=[]){let u=d.users.find(x=>x.id===id||x.name===name);if(!u){u={id,name,password:'11111',role,memberIds:[]};d.users.push(u)}u.password=u.password||'11111';u.role=u.role||role;u.memberIds=u.memberIds||[];memberIds.forEach(mid=>{if(!u.memberIds.includes(mid))u.memberIds.push(mid)});return u}
-  function ensureMember(id,nickname,entranceYear,userId){let m=d.members.find(x=>x.id===id)||(d.members.find(x=>x.nickname===nickname&&x.userId===userId));if(!m){m={id,nickname,entranceYear,userId};d.members.push(m)}m.nickname=nickname;m.entranceYear=entranceYear;m.userId=userId;return m}
-  ensureUser('u_mizutani','みずたに','admin',['m_miz_kazuki','m_miz_haruto']);
-  ensureMember('m_miz_kazuki','かずき',2021,'u_mizutani');
-  ensureMember('m_miz_haruto','はると',2025,'u_mizutani');
-  ensureUser('u_general','一般ユーザー','general',[]);
-  d.users.forEach(u=>{u.memberIds=d.members.filter(m=>m.userId===u.id).map(m=>m.id)});
-  return d
+import {initial,view,change,ended} from './worker.js'
+const API='https://soccer-api.hideo-mizutani.workers.dev'
+const $=s=>document.querySelector(s)
+const app=$('#app')
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const each=(a,f)=>a.map(f).join('')
+const get=(a,i)=>a.find(x=>x.id===i)
+const day=(n=0)=>new Date(Date.now()+32400000+n*86400000).toISOString().slice(0,10)
+const date=s=>s.slice(5).replace('-','/')+' ('+'日月火水木金土'[new Date(s+'T00:00:00').getDay()]+')'
+const yearOf=s=>s.slice(0,4)
+const grade=m=>m.year?Number(yearOf(day()))-(day().slice(5)<'04-01'?1:0)-m.year+1:0
+const title={games:'試合',members:'選手',families:'家族',accounts:'アカウント',places:'会場'}
+const icons={
+ home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
+ games:'M3 5h18v16H3ZM7 3v5m10-5v5M3 11h18M8 16h2m4 0h2',
+ score:'M7 4h10v6a5 5 0 0 1-10 0ZM7 6H3q0 6 5 6m9-6h4q0 6-5 6m-4 3v5m-4 1h8',
+ members:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 21a7 7 0 0 1 14 0m0-17q6 4 0 8m1 3q4 1 4 6',
+ pin:'M12 22Q4 14 4 10a8 8 0 0 1 16 0q0 4-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ sync:'M20 10a8 8 0 1 0-1 7m1-13v6h-6',
+ pitch:'M3 3h18v18H3ZM3 12h18M9 3v3h6V3m-6 18v-3h6v3M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'}
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`
+const btn=(act,label,cls='')=>`<button type="button" class="${cls}" data-do="${esc(act)}">${label}</button>`
+const empty=s=>`<p class="empty">${s}</p>`
+const field=(label,name,value='',type='text',attrs='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`
+const choose=(label,name,list,v,first='選択してください')=>`<label>${label}<select name="${name}"><option value="">${first}</option>${each(list,x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`)}</select></label>`
+const dialog=document.createElement('dialog')
+const notice=document.createElement('output')
+document.body.append(dialog,notice)
+let timer
+function toast(s){(dialog.open?dialog:document.body).append(notice);notice.textContent=s;clearTimeout(timer);timer=setTimeout(()=>notice.textContent='',4500)}
+let token=sessionStorage.bbs12||'',d,rev,tab='home',section='members',filter='予定',year=yearOf(day()),detail='',demo,busy=false
+const urls=new Map()
+function clearPhotos(){urls.forEach(v=>URL.revokeObjectURL(v));urls.clear()}
+function startDemo(){
+  demo=initial({users:[{id:'a',name:'青木',role:'general'},{id:'b',name:'森',role:'general'}],
+    members:['ヒナタ','ユウ','ソラ'].map((nickname,i)=>({id:i+1,nickname,userId:i===2?'b':'a',entranceYear:yearOf(day())-3+i})),
+    games:['秋季リーグ 第3節','交流戦 vs 港FC','ジュニアカップ'].map((name,i)=>({name,id:i,date:day([-4,2,8][i]),startTime:'09:00',endTime:'12:00',
+    place:i===2?'中央公園':'河川敷グラウンド',callMemberIds:i===2?[]:[1,2,3],notes:'北側入口に集合。飲み物を持参してください。',matches:i?[]:[{scorers:[1,1,3]}]}))})
+  demo.accounts[0].family=demo.families[0].id
+  demo.games[1].replies[demo.members[2].id]='参加'
+  rev=1;token='demo';d=view(demo,demo.accounts[0]);render()
 }
-function loadLocal(){let raw=localStorage.getItem(KEY);if(!raw){for(const k of OLDKEYS){raw=localStorage.getItem(k);if(raw)break}}if(!raw){localStorage.setItem(KEY,JSON.stringify(sampleData));return clone(sampleData)}try{return normalize(JSON.parse(raw))}catch(e){return clone(sampleData)}}
-function save(render=true){db.meta.updatedAt=isoNow();localStorage.setItem(KEY,JSON.stringify(db));remoteSaveDebounced();if(render)renderApp()}
-function remoteSaveDebounced(){clearTimeout(saveTimer);saveTimer=setTimeout(remoteSave,650)}
-async function remoteSave(){try{const r=await fetch(`${API_URL}/api/data`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({team:db.team.name||"BBS",key:TEAM_ACCESS_KEY,data:db})});if(!r.ok)throw new Error((await r.json()).error||r.statusText);syncStatus="ok";syncMsg="共有DB保存済み"}catch(e){syncStatus="bad";syncMsg="共有DB保存失敗。端末内には保存済み"}renderSyncOnly()}
-async function remoteLoad(silent=false){if(remoteBusy)return;remoteBusy=true;try{const team=db.team?.name||"BBS";const r=await fetch(`${API_URL}/api/data?team=${encodeURIComponent(team)}&key=${encodeURIComponent(TEAM_ACCESS_KEY)}&t=${Date.now()}`,{cache:"no-store"});if(r.status===404){syncStatus="warn";syncMsg="共有DB未作成。保存すると作成";return}if(!r.ok)throw new Error((await r.json()).error||r.statusText);const j=await r.json();if(j.exists&&j.data){const localTime=db.meta?.updatedAt||"";const remoteTime=j.data.meta?.updatedAt||j.data.meta?.savedAt||"";if(!localTime||remoteTime>=localTime||silent){db=normalize(j.data);localStorage.setItem(KEY,JSON.stringify(db));const uid=localStorage.getItem("soccer.currentUserId");currentUser=db.users.find(u=>u.id===uid)||currentUser}syncStatus="ok";syncMsg="共有DB読込済み"}}catch(e){syncStatus="bad";syncMsg="共有DB読込失敗。端末内データで表示"}finally{remoteBusy=false;if(!silent)renderApp();else renderSyncOnly()}}
-function startPolling(){clearInterval(remoteTimer);remoteTimer=setInterval(()=>{if(currentUser)remoteLoad(true)},POLL_MS)}
-function renderSyncOnly(){}
-function explain(txt){return `<button class="mini ghost explainBtn" onclick="this.nextElementSibling.classList.toggle('open')">説明</button><div class="explainPanel">${esc(txt)}</div>`}
-function memberName(id){return db.members.find(m=>m.id===id)?.nickname||"?"}
-function userName(id){return db.users.find(u=>u.id===id)?.name||"?"}
-function myMemberIds(){if(!currentUser)return[];return currentUser.role==="general"?currentUser.memberIds||[]:db.members.map(m=>m.id)}
-function replyFor(gid,mid){return db.callReplies.find(r=>r.gameId===gid&&r.memberId===mid)}
-function yesCount(g){return (g.callMemberIds||[]).filter(id=>replyFor(g.id,id)?.answer==="参加").length}
-function answerClass(a){return a==="参加"?"yes":a==="不参加"?"no":a==="保留"?"hold":"un"}
-function isPaid(mid,m=monthKey()){return db.payments.some(p=>p.memberId===mid&&p.month===m&&p.status==="paid")}
-function unpaidMonths(mid){return monthListFromFiscal().filter(m=>!isPaid(mid,m))}
-function visibleGames(){const mids=myMemberIds();return db.games.filter(g=>currentUser?.role!=="general"||(g.callMemberIds||[]).some(id=>mids.includes(id)))}
-function visiblePractices(){return db.practices}
-function weatherIcon(code){code=Number(code);if(code===0)return "☀️";if([1,2,3].includes(code))return "⛅";if([45,48].includes(code))return "🌫️";if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code))return "🌧️";if([71,73,75,77,85,86].includes(code))return "❄️";if([95,96,99].includes(code))return "⛈️";return "🌤️"}
-function weatherName(code){code=Number(code);if(code===0)return "快晴";if(code===1)return "晴れ";if(code===2)return "一部くもり";if(code===3)return "くもり";if([45,48].includes(code))return "霧";if([51,53,55,56,57].includes(code))return "霧雨";if([61,63,65,66,67,80,81,82].includes(code))return "雨";if([71,73,75,77,85,86].includes(code))return "雪";if([95,96,99].includes(code))return "雷雨";return "天気"}
-function weatherForDate(date){return db.weather?.daily?.[date]||null}
-function weatherSummary(date){const w=weatherForDate(date);if(!w)return "天気未更新";return `${weatherIcon(w.code)} ${weatherName(w.code)} / ${Math.round(w.tmax)}℃ / 雨${Number(w.pop||0)}%`}
-function weatherDetail(date){const w=weatherForDate(date);if(!w)return `未取得（管理者が「天気更新」を押すと、第一小学校エリア（大田区）の予報を保存します）`;return `${weatherIcon(w.code)} ${weatherName(w.code)} / 最高${w.tmax}℃・最低${w.tmin}℃ / 降水確率${w.pop}% / 降水量${w.rain}mm / 風${w.wind}km/h`}
-function weatherUpdatedText(){return db.weather?.updatedAt?db.weather.updatedAt.slice(0,16).replace('T',' '):'未更新'}
-async function updateWeather(){if(!roleAtLeast('admin'))return;const area=db.weather||{area:"第一小学校エリア（大田区）",lat:35.5613,lon:139.7160,daily:{}};const url=`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(area.lat)}&longitude=${encodeURIComponent(area.lon)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&timezone=Asia%2FTokyo&forecast_days=16`;try{syncStatus='warn';syncMsg='天気取得中';renderSyncOnly();const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.statusText);const j=await r.json();const daily={};(j.daily?.time||[]).forEach((date,i)=>{daily[date]={code:j.daily.weather_code?.[i],tmax:j.daily.temperature_2m_max?.[i],tmin:j.daily.temperature_2m_min?.[i],pop:j.daily.precipitation_probability_max?.[i]??0,rain:j.daily.precipitation_sum?.[i]??0,wind:j.daily.wind_speed_10m_max?.[i]??0}});db.weather={area:area.area||"第一小学校エリア（大田区）",lat:area.lat||35.5613,lon:area.lon||139.7160,updatedAt:isoNow(),daily};save();alert('天気を更新しました')}catch(e){syncStatus='bad';syncMsg='天気取得失敗';renderSyncOnly();alert('天気取得に失敗しました: '+(e.message||e))}}
-function weatherAdminBox(){return `<div class="card"><h2>天気</h2><div class="notice">Open-Meteoから第一小学校エリア（大田区）の16日予報を、管理者が押した時だけ取得して共有DBに保存します。各ユーザーの画面表示ではAPIを叩きません。</div><div class="compactItem"><div class="main"><b>${esc(db.weather?.area||'第一小学校エリア（大田区）')}</b><div class="small">最終更新：${esc(weatherUpdatedText())}</div></div><div class="actions"><button class="mini" onclick="updateWeather()">天気更新</button></div></div></div>`}
-function gameBalance(g){const diff=yesCount(g)-Number(g.minPlayers||8);return diff<0?`不足${Math.abs(diff)}名`:diff>0?`+${diff}名`:"ちょうど"}
-function header(title){return `<div class="header"><div class="headTop"><div class="headTitle"><h1>${esc(title)}</h1><div class="meta">${currentUser?`${esc(db.team.name)} / ${esc(currentUser.name)} / ${roleLabel(currentUser.role)}`:`${APP_VERSION} / スマホ運営版`}</div></div><div class="topBtns"><button onclick="remoteLoad(false)">更新</button>${currentUser?`<button onclick="logout()">退出</button>`:""}</div></div></div>`}
-function nav(){
-  if(!currentUser)return"";
-  const userTabs=[["contact","チーム連絡"],["dues","月謝"],["uniform","ユニ"]];
-  const userRow=`<div class="navRow navUser" style="grid-template-columns:repeat(${userTabs.length},minmax(0,1fr))">${userTabs.map(([p,l])=>`<button class="${page===p?'active':''}" onclick="page='${p}';adminTab='dashboard';renderApp()">${l}</button>`).join("")}</div>`;
-  if(!roleAtLeast('admin'))return `<div class="navBar stackedNav">${userRow}</div>`;
-  const adminTabs=[["gameManage","試合管理"],["practiceManage","練習・イベント管理"],["duesManage","月謝管理"],["uniformManage","ユニフォーム管理"],["teamManage","チーム管理"],["functionManage","機能管理"]];
-  const adminRow=`<div class="navRow navAdmin" style="grid-template-columns:repeat(3,minmax(0,1fr))">${adminTabs.map(([p,l])=>`<button class="adminNav ${page===p?'active':''}" onclick="page='${p}';adminTab='dashboard';renderApp()">${l}</button>`).join("")}</div>`;
-  return `<div class="navBar stackedNav">${userRow}${adminRow}</div>`;
+async function request(path,body){
+  const r=await fetch(API+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,
+    ...(body instanceof Blob||!body?{}:{'Content-Type':'application/json'})},body:body instanceof Blob?body:JSON.stringify(body)})
+  if(!r.ok){
+    const msg=(await r.json().catch(()=>({}))).error
+    if(r.status===401)logout()
+    if(r.status===409){dialog.close();await sync();render();throw Error('別の更新があったので再読込しました。もう一度操作してください')}
+    throw Error(msg||'v12の接続先を確認してください')
+  }
+  return body?r.json():r.blob()
 }
-function renderApp(){const root=$("app");if(!root)return;document.body.classList.toggle('loginBody',page==='login');root.className=page==='login'?'loginTheme':'';root.innerHTML=page==="login"?loginPage():header(titleForPage())+bodyForPage()+nav()+modalHtml()}
-function titleForPage(){return {contact:"チーム連絡",dues:"月謝",uniform:"ユニフォーム",gameManage:"試合管理",practiceManage:"練習・イベント管理",duesManage:"月謝管理",uniformManage:"ユニフォーム管理",teamManage:"チーム管理",functionManage:"機能管理",eventManage:"試合/練習管理",reply:"招集回答",profile:"設定",dashboard:"チーム連絡",events:"試合/練習管理",people:"チーム管理",admin:"チーム管理"}[page]||"Soccer Team Manager"}
-function bodyForPage(){if(page==="contact"||page==="dashboard")return teamContactPage();if(page==="dues")return duesPage();if(page==="gameManage")return gameManagePage();if(page==="practiceManage")return practiceManagePage();if(page==="duesManage")return duesManagePage();if(page==="uniformManage")return uniformManagePage();if(page==="functionManage")return functionManagePage();if(page==="eventManage"||page==="events")return eventManagePage();if(page==="teamManage"||page==="people"||page==="admin")return teamManagePage();if(page==="reply")return replyPage();if(page==="uniform")return uniformPage();if(page==="profile")return profilePage();return teamContactPage()}
-function loginPage(){return header("Soccer Team Manager")+`<div class="card"><h2>ログイン</h2><label>チーム</label><input id="loginTeam" value="${esc(db.team.name||'BBS')}"><button class="secondary full" onclick="loadTeamForLogin()">チーム読込</button><label>ユーザー</label><select id="loginUser">${db.users.map(u=>`<option value="${u.id}">${esc(u.name)} / ${roleLabel(u.role)}</option>`).join("")}</select><label>パスワード</label><input id="loginPw" type="password" inputmode="numeric"><button class="full" onclick="doLogin()">入る</button><div class="notice">ベータ版運用。本番前は本名・住所・電話番号・健康情報・写真を入れない運用。</div></div>`}
-async function loadTeamForLogin(){db.team.name=$("loginTeam").value.trim()||"BBS";await remoteLoad(true);renderApp()}
-async function doLogin(){const u=db.users.find(x=>x.id===$("loginUser").value);if(!u||u.password!==$("loginPw").value){alert("パスワードが違います");return}currentUser=u;localStorage.setItem("soccer.currentUserId",u.id);page="contact";renderApp();startPolling();await remoteLoad(true)}
-function logout(){currentUser=null;localStorage.removeItem("soccer.currentUserId");page="login";renderApp()}
-function fiscalMonthsFull(){const fy=schoolYear();const arr=[];for(let m=4;m<=15;m++){const y=m<=12?fy:fy+1;const mm=((m-1)%12)+1;arr.push(`${y}-${String(mm).padStart(2,"0")}`)}return arr}
-function dueState(mid,m){if(isPaid(mid,m))return "paid";const cur=monthKey();const day=new Date().getDate();if(m<cur||(m===cur&&day>=20))return "overdue";return "future"}
-function duesMemberIds(){const own=currentUser?.memberIds||[];return own.length?own:(roleAtLeast('admin')?db.members.map(m=>m.id):[])}
-function paymentInfo(mid,m){return db.payments.find(p=>p.memberId===mid&&p.month===m&&p.status==="paid")||null}
-function paymentPaidText(p){if(!p)return"";const dt=(p.paidAt||p.at||"").slice(0,16).replace('T',' ');return `${dt} / 受取:${esc(p.paidByName||userName(p.paidBy)||'不明')}`}
-function showPaymentDetail(mid,m){const p=paymentInfo(mid,m);if(!p)return;alert(`${memberName(mid)} ${Number(m.slice(5))}月分
-支払い済み
-${(p.paidAt||p.at||'').slice(0,16).replace('T',' ')}
-受取: ${p.paidByName||userName(p.paidBy)||'不明'}`)}
-function duesCellHtml(mid,m,admin=false){const st=dueState(mid,m);const p=paymentInfo(mid,m);const label=st==='paid'?'支払い済み':st==='overdue'?'未払い':'未';const paidLine=p?`<div class="duesTiny">${esc((p.paidAt||p.at||'').slice(5,16).replace('T',' '))}</div>`:'';const click=st==='paid'?`onclick="showPaymentDetail('${mid}','${m}')"`:admin?`onclick="confirmPayment('${mid}','${m}')"`:'';const title=admin&&st!=='paid'?'タップで受取確認':st==='paid'?'タップで受取日時を表示':'';return `<div class="duesCell ${st} ${click?'tapCell':''}" ${click} title="${title}"><div class="duesMonth">${Number(m.slice(5))}月</div><div class="duesStatus">${label}</div>${paidLine}</div>`}
-function duesPage(){const mids=duesMemberIds();const months=fiscalMonthsFull();return `<div class="card"><h2>月謝</h2><div class="notice soft">ログイン年度の4月から翌年3月までの支払い状況です。支払い済みの月をタップすると、受取日時と受取者を確認できます。</div>${mids.map(id=>`<div class="duesBlock"><h3>${esc(memberName(id))}</h3><div class="duesGrid">${months.map(m=>duesCellHtml(id,m,false)).join('')}</div></div>`).join('')||"<div class='empty'>紐づく子供がいません</div>"}</div>`}
-function teamContactPage(){const actions=actionItems();const games=visibleGames().filter(g=>g.date>=today()).sort((a,b)=>a.date.localeCompare(b.date));const practices=visiblePractices().filter(p=>p.date>=today()).sort((a,b)=>a.date.localeCompare(b.date));return `<div class="card"><h2>アクション</h2>${actions.map(x=>x.html).join("")||"<div class='empty'>今すぐ必要な対応はありません</div>"}</div><div class="card"><h2>試合</h2>${games.map(contactGameCard).join("")||"<div class='empty'>本日以降の試合はありません</div>"}</div><div class="card"><h2>練習・イベント</h2>${practices.map(contactPracticeCard).join("")||"<div class='empty'>本日以降の練習・イベントはありません</div>"}</div>${noticeFeed()}`}
-function eventManagePage(){if(!roleAtLeast('admin'))return teamContactPage();return gameManagePage()+practiceManagePage()}
-function teamManagePage(){if(!roleAtLeast('admin'))return profilePage();return `<div class="card"><h2>チーム管理</h2><div class="notice">メンバ、家族ユーザー、チーム基本情報をここに集約します。</div></div>${peoplePage()}${subteamsAdmin()}`}
-function gameManagePage(){if(!roleAtLeast('admin'))return teamContactPage();const planned=db.games.filter(g=>g.date>today()).sort((a,b)=>a.date.localeCompare(b.date));const results=db.games.filter(g=>g.date<=today()).sort((a,b)=>b.date.localeCompare(a.date));return `<div class="card"><h2>試合登録</h2><button class="full" onclick="openModal('gameNew')">試合を追加</button></div><div class="card"><h2>試合予定</h2><div class="small">明日以降の試合です。情報変更または招集を行います。</div>${planned.map(plannedGameCard).join("")||"<div class='empty'>明日以降の試合予定はありません</div>"}</div><div class="card"><h2>試合結果</h2><div class="small">本日と過去の試合です。記録登録に使います。</div>${results.map(resultGameCard).join("")||"<div class='empty'>本日・過去の試合結果はありません</div>"}</div>`}
-function practiceManagePage(){if(!roleAtLeast('admin'))return teamContactPage();const ps=db.practices.sort((a,b)=>a.date.localeCompare(b.date));return `${weatherAdminBox()}<div class="card"><h2>練習・イベント登録</h2><button class="full" onclick="openModal('practiceBulk')">練習・イベントを一括追加</button></div><div class="card"><h2>練習・イベント一覧</h2>${ps.map(practiceCard).join("")||"<div class='empty'>なし</div>"}</div>`}
-function duesManagePage(){if(!roleAtLeast('admin'))return teamContactPage();const selected=editingId&&db.members.some(m=>m.id===editingId)?editingId:(db.members[0]?.id||'');const months=fiscalMonthsFull();const unpaid=[];db.members.forEach(mem=>months.forEach(m=>{if(dueState(mem.id,m)==='overdue')unpaid.push({mid:mem.id,month:m})}));return `<div class="card"><h2>月謝管理</h2>${explain('上でメンバーを選ぶと、その子の今年度4月から翌年3月までの支払い状況を確認できます。未払い・未をタップすると受取確認になり、OKで支払い済みとして受取日時と受取者を記録します。下の未払いリストでは、全員分の月謝未払いをまとめて確認し、そのまま支払い処理できます。')}<label>メンバー</label><select id="duesManageMember" onchange="editingId=this.value;renderApp()">${db.members.map(m=>`<option value="${m.id}" ${m.id===selected?'selected':''}>${esc(m.nickname)} / ${esc(userName(m.userId))}</option>`).join('')}</select>${selected?`<div class="duesBlock"><h3>${esc(memberName(selected))}</h3><div class="duesGrid">${months.map(m=>duesCellHtml(selected,m,true)).join('')}</div></div>`:"<div class='empty'>メンバーがいません</div>"}</div><div class="card"><h2>月謝未払いリスト</h2><div class="small">過去月、または当月20日以降で未払いの月謝です。行をタップすると支払い済みにできます。</div>${unpaid.map(x=>`<div class="compactItem payDueRow" onclick="confirmPayment('${x.mid}','${x.month}')"><div class="main"><b>${esc(memberName(x.mid))}</b><div class="small">${esc(userName(db.members.find(m=>m.id===x.mid)?.userId))} / ${Number(x.month.slice(5))}月分</div></div><span class="pill bad">月謝未払い</span></div>`).join('')||"<div class='empty'>月謝未払いはありません</div>"}</div>`}
-function uniformManagePage(){if(!roleAtLeast('admin'))return teamContactPage();return uniformAdmin()}
-function functionManagePage(){if(!roleAtLeast('admin'))return teamContactPage();return `${weatherAdminBox()}<div class="card"><h2>機能管理</h2><div class="notice">テンプレート、天気・熱中症警告などのON/OFF設定をここに集約予定です。</div><div class="compactItem"><div class="main"><b>高温注意表示</b><div class="small">天気更新後、最高気温30℃以上の予定に注意表示を出す想定。</div></div><span class="pill warn">準備中</span></div></div>${templatesAdmin()}`}
-function confirmPayment(mid,m){if(isPaid(mid,m)){showPaymentDetail(mid,m);return}if(!confirm(`${memberName(mid)} ${Number(m.slice(5))}月分を支払い済みにしますか？`))return;db.payments=db.payments.filter(p=>!(p.memberId===mid&&p.month===m));db.payments.push({memberId:mid,month:m,status:"paid",paidAt:isoNow(),at:isoNow(),paidBy:currentUser.id,paidByName:currentUser.name});save()}
-function contactGameCard(g){return `<details class="fold"><summary>${dayBadge(g.date)} <b>${esc(g.name)}</b><div class="small">${esc(g.place)} ${timeText(g)} / 参加 ${yesCount(g)}/${g.minPlayers||8} / ${weatherSummary(g.date)}</div></summary><div class="kv"><div>天気</div><div>${weatherDetail(g.date)}</div><div>締切</div><div>${esc(g.deadline||g.date)}</div><div>相手</div><div>${esc((g.opponents||[]).join('、')||'-')}</div><div>持ち物</div><div>${esc(g.items||'-')}</div><div>注意</div><div>${esc(g.notes||'-')}</div><div>招集範囲</div><div>${(g.callMemberIds||[]).map(memberName).join('、')||'-'}</div></div>${currentUser.role==='general'?`<div class="row" style="margin-top:8px"><button class="mini" onclick="page='reply';renderApp()">招集回答へ</button></div>`:""}</details>`}
-function contactPracticeCard(p){const mids=myMemberIds();const already=id=>db.practiceAbsences.some(a=>a.practiceId===p.id&&a.memberId===id);return `<details class="fold"><summary>${dayBadge(p.date)} <b>練習・イベント</b><div class="small">${esc(p.place)} ${timeText(p)} / 対象:${(p.targetGrades||[]).join(',')||'全学年'} ${subteamNames(p.subteamIds)} / ${weatherSummary(p.date)}</div></summary><div class="kv"><div>天気</div><div>${weatherDetail(p.date)}</div><div>日付</div><div>${esc(p.date)} (${jpDay(p.date)})</div><div>場所</div><div>${esc(p.place)}</div><div>時間</div><div>${timeText(p)||'-'}</div><div>対象</div><div>${(p.targetGrades||[]).join('、')||'全学年'} ${subteamNames(p.subteamIds)}</div></div>${currentUser.role==='general'?`<div class="sectionTitle">欠席連絡</div><div class="grid2">${mids.map(id=>`<button class="mini ${already(id)?'secondary':'warn'}" ${already(id)?'disabled':`onclick="addAbsenceDirect('${p.id}','${id}')"`}>${esc(memberName(id))}${already(id)?' 連絡済':' 欠席連絡を送る'}</button>`).join('')}</div>`:`<div class="small">欠席連絡 ${db.practiceAbsences.filter(a=>a.practiceId===p.id).length}件</div>`}</details>`}
-function addAbsenceDirect(pid,mid){const p=db.practices.find(x=>x.id===pid);if(!p)return;if(db.practiceAbsences.some(a=>a.practiceId===pid&&a.memberId===mid)){alert('すでに連絡済みです');return}db.practiceAbsences.push({id:uid('a'),practiceId:pid,memberId:mid,date:p.date,at:isoNow()});save()}
-
-function dashboardPage(){return roleAtLeast("admin")?adminDashboard():parentDashboard()}
-function actionItems(){const rows=[];const mids=myMemberIds();db.games.filter(g=>g.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).forEach(g=>{mids.filter(id=>(g.callMemberIds||[]).includes(id)&&!replyFor(g.id,id)).forEach(id=>rows.push({type:"reply",date:g.date,html:`<div class="compactItem"><div class="main"><span class="dayBadge ${daysTo(g.date)<=1?'today':'soon'}">${dayLabel(g.date)}</span> <b class="dangerText">未回答</b><div>${esc(memberName(id))} / ${esc(g.name)}</div><div class="small">締切 ${esc(g.deadline||g.date)}</div></div><div class="actions"><button class="mini" onclick="page='reply';renderApp()">回答</button></div></div>`}))});if(new Date().getDate()>=20){mids.forEach(id=>{const ums=unpaidMonths(id);if(ums.length){rows.push({type:"pay",date:today(),html:`<div class="compactItem"><div class="main"><b class="dangerText">月謝未払い</b><div>${esc(memberName(id))} / ${ums.join('、')}</div></div>${roleAtLeast('accounting')?`<div class="actions"><button class="mini" onclick="page='duesManage';renderApp()">集金</button></div>`:""}</div>`})}})}uniformsForUser().filter(u=>u.status==='移転中'||u.status==='現物なし').forEach(u=>rows.push({type:"uniform",date:today(),html:`<div class="compactItem"><div class="main"><b>${u.status==='移転中'?'ユニフォーム受け取り確認':'ユニフォーム現物確認'}</b><div>${esc(uniformLabel(u))} / ${esc(uniformOwnerText(u))}</div></div><div class="actions"><button class="mini secondary" onclick="page='uniform';renderApp()">ユニ</button></div></div>`}));return rows}
-function adminDashboard(){const actions=actionItems();const nextGames=db.games.filter(g=>g.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4);const nextPractices=db.practices.filter(p=>p.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);return `<div class="card"><h2>まず見るところ</h2><div class="quickGrid"><button onclick="openModal('gameNew')">⚽<br>試合登録</button><button onclick="openModal('practiceBulk')">🏃<br>練習追加</button><button onclick="openModal('noticeNew')">📢<br>通知</button></div></div><div class="card"><h2>要対応</h2>${actions.map(x=>x.html).join("")||"<div class='empty'>今すぐ必要な対応はありません</div>"}</div><div class="card"><h2>次の試合</h2>${nextGames.map(gameCard).join("")||"<div class='empty'>予定なし</div>"}</div><div class="card"><h2>次の練習</h2>${nextPractices.map(practiceCard).join("")||"<div class='empty'>予定なし</div>"}</div>${noticeFeed()}`}
-function parentDashboard(){const actions=actionItems();const gs=visibleGames().filter(g=>g.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);const ps=visiblePractices().filter(p=>p.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4);return `<div class="card"><h2>やること</h2>${actions.map(x=>x.html).join("")||"<div class='empty'>未回答・未処理はありません</div>"}</div><div class="card"><h2>今後の予定</h2>${gs.map(parentGameCard).join("")}${ps.map(practiceCard).join("")||""}</div>${noticeFeed()}`}
-function dayBadge(d){const n=daysTo(d);let c=n===0?"today":n>0&&n<=7?"soon":n<0?"past":"";return `<span class="dayBadge ${c}">${dayLabel(d)} ${esc(d.slice(5))}(${jpDay(d)})</span>`}
-function gameCard(g){const future=g.date>today();return `<details class="fold"><summary>${dayBadge(g.date)} <b>${esc(g.name)}</b><div class="small">${esc(g.place)} ${timeText(g)} / 参加 ${yesCount(g)}/${g.minPlayers||8} ${gameBalance(g)} / ${weatherSummary(g.date)}</div></summary><div class="kv"><div>締切</div><div>${esc(g.deadline||g.date)}</div><div>天気</div><div>${weatherDetail(g.date)}</div><div>相手</div><div>${esc((g.opponents||[]).join('、')||'-')}</div><div>招集</div><div>${(g.callMemberIds||[]).map(memberName).join('、')||'-'}</div><div>持ち物</div><div>${esc(g.items||'-')}</div><div>注意</div><div>${esc(g.notes||'-')}</div></div><div class="statusGrid">${(g.callMemberIds||[]).map(id=>`<div class="personChip ${answerClass(replyFor(g.id,id)?.answer)}">${esc(memberName(id))}<div class="tiny">${esc(replyFor(g.id,id)?.answer||'未回答')}</div></div>`).join("")}</div><div class="row" style="margin-top:8px">${future?`<button class="mini secondary" onclick="openModal('callup','${g.id}')">招集編集</button>`:`<button class="mini secondary" onclick="openModal('score','${g.id}')">記録</button>`}<button class="mini ghost" onclick="openModal('gameEdit','${g.id}')">情報変更</button><button class="mini danger" onclick="deleteGame('${g.id}')">削除</button></div></details>`}
-function parentGameCard(g){const ids=myMemberIds().filter(id=>(g.callMemberIds||[]).includes(id));return `<details class="fold"><summary>${dayBadge(g.date)} <b>${esc(g.name)}</b><div class="small">${esc(g.place)} ${timeText(g)}</div></summary><div class="kv"><div>対象</div><div>${ids.map(id=>`${memberName(id)}:${replyFor(g.id,id)?.answer||'未回答'}`).join('、')}</div><div>持ち物</div><div>${esc(g.items||'-')}</div><div>注意</div><div>${esc(g.notes||'-')}</div></div><div class="row" style="margin-top:8px"><button class="mini" onclick="page='reply';renderApp()">回答画面へ</button></div></details>`}
-function practiceCard(p){return `<div class="compactItem"><div class="main">${dayBadge(p.date)} <b>練習</b><div class="small">${esc(p.place)} ${timeText(p)} / 対象:${(p.targetGrades||[]).join(',')||'全学年'} ${subteamNames(p.subteamIds)} / ${weatherSummary(p.date)}</div></div>${roleAtLeast('admin')?`<div class="actions"><button class="mini secondary" onclick="openModal('practiceEdit','${p.id}')">編集</button></div>`:`<div class="actions"><button class="mini secondary" onclick="page='reply';renderApp()">欠席連絡</button></div>`}</div>`}
-function subteamNames(ids=[]){return ids.length?` / ${ids.map(id=>db.subteams.find(s=>s.id===id)?.name).filter(Boolean).join('、')}`:""}
-function noticeFeed(){const mids=myMemberIds();const arr=[];db.notices.forEach(n=>{if(currentUser.role!=="general"||noticeHits(n,mids))arr.push(n)});arr.sort((a,b)=>(b.date||"").localeCompare(a.date||""));return `<div class="card"><h2>通知</h2>${arr.slice(0,8).map(noticeCard).join("")||"<div class='empty'>通知なし</div>"}</div>`}
-function noticeCard(n){const acked=(n.acks||[]).some(a=>a.userId===currentUser?.id);const canReply=currentUser?.role==='general'&&n.targets?.all;const replies=(n.replies||[]);return `<div class="listItem"><span class="pill blue">${esc(n.date||today())}</span> <b>${esc(n.title)}</b><div class="lineText">${esc(n.body)}</div>${(n.appendLog||[]).length?`<div class="notice">追記<br>${n.appendLog.map(x=>`${esc(x.at.slice(0,16).replace('T',' '))} ${esc(x.text)}`).join('<br>')}</div>`:""}<div class="noticeTools"><button class="mini ${acked?'secondary':'ghost'}" onclick="ackNotice('${n.id}')">${acked?'了解済':'了解'}</button><span class="small">了解 ${(n.acks||[]).length}人</span>${canReply?`<button class="mini secondary" onclick="replyNotice('${n.id}')">返信</button>`:""}${roleAtLeast('admin')?`<button class="mini secondary" onclick="appendNotice('${n.id}')">追記</button>`:""}</div>${replies.length?`<div class="replyBox"><b>返信</b>${replies.map(r=>`<div class="small">${esc(r.at.slice(0,16).replace('T',' '))} ${esc(r.userName||userName(r.userId))}: ${esc(r.text)}</div>`).join('')}</div>`:""}</div>`}
-function ackNotice(id){const n=db.notices.find(x=>x.id===id);if(!n)return;n.acks=n.acks||[];if(!n.acks.some(a=>a.userId===currentUser.id))n.acks.push({userId:currentUser.id,userName:currentUser.name,at:isoNow()});save()}
-function replyNotice(id){const n=db.notices.find(x=>x.id===id);if(!n)return;const txt=prompt('返信内容');if(!txt)return;n.replies=n.replies||[];n.replies.push({userId:currentUser.id,userName:currentUser.name,text:txt,at:isoNow()});save()}
-function noticeHits(n,mids){const t=n.targets||{};if(t.all)return true;const grades=(t.grades||[]).map(Number);const subIds=t.subteams||[];return mids.some(id=>{const m=db.members.find(x=>x.id===id);if(!m)return false;if(grades.includes(grade(m.entranceYear)))return true;if(subIds.some(sid=>(db.subteams.find(s=>s.id===sid)?.memberIds||[]).includes(id)))return true;return false})}
-function eventsPage(){return gameManagePage()+practiceManagePage()}
-function plannedGameCard(g){return `<div class="compactItem"><div class="main">${dayBadge(g.date)} <b>${esc(g.name)}</b><div class="small">${esc(g.place)} ${timeText(g)} / 参加 ${yesCount(g)}/${g.minPlayers||8} ${gameBalance(g)} / ${weatherSummary(g.date)}</div></div><div class="actions"><button class="mini secondary" onclick="openModal('gameEdit','${g.id}')">情報変更</button><button class="mini" onclick="openModal('callup','${g.id}')">招集</button></div></div>`}
-function resultGameCard(g){const result=(g.matches||[]).map(m=>`${esc(m.opponent)} ${m.own}-${m.against}`).join(' / ')||'未記録';return `<div class="compactItem"><div class="main">${dayBadge(g.date)} <b>${esc(g.name)}</b><div class="small">${esc(g.place)} ${timeText(g)} / ${result}</div></div><div class="actions"><button class="mini secondary" onclick="openModal('score','${g.id}')">記録</button><button class="mini ghost" onclick="openModal('gameEdit','${g.id}')">情報変更</button></div></div>`}
-function peoplePage(){return `<div class="card"><h2>メンバ</h2><button class="full" onclick="openModal('memberNew')">メンバ追加</button>${db.members.map(m=>`<div class="compactItem"><div class="main"><b>${esc(m.nickname)}</b><div class="small">${grade(m.entranceYear)}年 / 家族:${esc(userName(m.userId))} / 入学:${m.entranceYear}</div></div><div class="actions"><button class="mini secondary" onclick="showMemberDetail('${m.id}')">詳細</button><button class="mini ghost" onclick="openModal('memberEdit','${m.id}')">編集</button></div></div>`).join("")}</div><div class="card"><h2>家族ユーザー</h2><button class="full secondary" onclick="openModal('userNew')">ユーザー追加</button>${db.users.map(u=>`<div class="compactItem"><div class="main"><b>${esc(u.name)}</b><div class="small">${roleLabel(u.role)} / ${db.members.filter(m=>m.userId===u.id).map(m=>m.nickname).join('、')||'子供未設定'}</div></div><div class="actions"><button class="mini ghost" onclick="openModal('userEdit','${u.id}')">編集</button></div></div>`).join("")}</div>`}
-function adminPage(){const tabs=[['dashboard','早見'],['payments','集金'],['uniforms','ユニフォーム'],['templates','テンプレ'],['subteams','サブチーム']];return `<div class="tabs">${tabs.map(([k,l])=>`<button class="${adminTab===k?'active':''}" onclick="adminTab='${k}';renderApp()">${l}</button>`).join("")}</div>${adminTab==='payments'?paymentsAdmin():adminTab==='uniforms'?uniformAdmin():adminTab==='templates'?templatesAdmin():adminTab==='subteams'?subteamsAdmin():adminQuick()}`}
-function adminQuick(){return `<div class="card"><h2>運営ショートカット</h2><div class="menuGrid"><button onclick="openModal('gameNew')">⚽ 試合登録<br><span class="small">招集までつなぐ</span></button><button onclick="openModal('practiceBulk')">🏃 練習一括<br><span class="small">曜日でまとめて作る</span></button><button onclick="openModal('noticeNew')">📢 通知<br><span class="small">対象をチェック選択</span></button><button onclick="page='teamManage';renderApp()">👦 人の管理<br><span class="small">メンバ/家族</span></button></div></div>`}
-function replyPage(){if(roleAtLeast('admin'))return `<div class="card"><h2>管理者用回答状況</h2>${db.games.filter(g=>g.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).map(gameCard).join("")||"<div class='empty'>なし</div>"}</div>`;const mids=myMemberIds();const games=db.games.filter(g=>g.date>=today()&&(g.callMemberIds||[]).some(id=>mids.includes(id))).sort((a,b)=>a.date.localeCompare(b.date));const abs=practiceAbsenceBox();return `<div class="card"><h2>試合招集回答</h2>${games.map(g=>mids.filter(id=>g.callMemberIds.includes(id)).map(id=>replyCard(g,id)).join("")).join("")||"<div class='empty'>対象の試合はありません</div>"}</div>${abs}`}
-function replyCard(g,id){const r=replyFor(g.id,id);const editable=today()<=String(g.deadline||g.date);const btn=a=>`<button class="${a==='参加'?'join':a==='保留'?'hold':'absent'} ${r?.answer===a?'selected':''}" ${editable?`onclick="setReply('${g.id}','${id}','${a}')"`:"disabled"}>${a}</button>`;return `<div class="listItem"><b>${esc(memberName(id))} / ${esc(g.name)}</b><div class="small">${g.date} ${timeText(g)} / ${esc(g.place)} / 締切:${esc(g.deadline||g.date)}</div><div class="answerRow">${btn('参加')}${btn('保留')}${btn('不参加')}</div>${r?`<div class="small okText">回答済み：${esc(r.answer)}</div>`:"<div class='small dangerText'>未回答</div>"}</div>`}
-function setReply(gid,mid,ans){db.callReplies=db.callReplies.filter(r=>!(r.gameId===gid&&r.memberId===mid));db.callReplies.push({gameId:gid,memberId:mid,answer:ans,at:isoNow()});save()}
-function practiceAbsenceBox(){const mids=myMemberIds();return `<div class="card"><h2>欠席連絡</h2><label>子供</label><select id="absMember">${mids.map(id=>`<option value="${id}">${esc(memberName(id))}</option>`).join("")}</select><label>練習</label><select id="absPractice">${db.practices.filter(p=>p.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).map(p=>`<option value="${p.id}">${p.date} ${p.place} ${timeText(p)}</option>`).join("")}</select><button class="full" onclick="addAbsence()">欠席連絡を送る</button><div class="sectionTitle">連絡済み</div>${db.practiceAbsences.filter(a=>mids.includes(a.memberId)).slice(-5).map(a=>`<div class="small">${esc(a.date)} ${esc(memberName(a.memberId))}</div>`).join("")||"<div class='empty'>まだありません</div>"}</div>`}
-function addAbsence(){const p=db.practices.find(x=>x.id===$("absPractice").value);if(!p)return;const mid=$("absMember").value;if(db.practiceAbsences.some(a=>a.practiceId===p.id&&a.memberId===mid)){alert("すでに連絡済みです");return}db.practiceAbsences.push({id:uid('a'),practiceId:p.id,memberId:mid,date:p.date,at:isoNow()});save()}
-function normalizeUniform(u){u=u||{};u.id=u.id||uid('uni');u.type=u.type||"未設定";u.number=String(u.number??"");u.history=u.history||[];u.holderId=u.holderId||u.holderMemberId||"";if(u.status==='使用中')u.status='現物あり';if(u.status==='予備'||u.status==='回収済み')u.status='管理者保有';if(!['現物あり','現物なし','管理者保有','移転中','紛失','紛失後作成済み'].includes(u.status))u.status=u.holderId?'現物あり':'管理者保有';u.transferFromMemberId=u.transferFromMemberId||"";u.transferToMemberId=u.transferToMemberId||"";u.transferToAdmin=!!u.transferToAdmin;u.updatedAt=u.updatedAt||isoNow();return u}
-function activeUniforms(){return db.uniforms.filter(u=>!['紛失','紛失後作成済み'].includes(u.status))}
-function uniformLabel(u){return `${u.type} #${u.number}`}
-function uniformStatusClass(st){return st==='現物あり'?'ok':st==='管理者保有'?'blue':st==='移転中'?'warn':st==='現物なし'||st==='紛失'?'bad':'dark'}
-function uniformOwnerText(u){if(u.status==='管理者保有')return '管理者保有';if(u.status==='紛失')return '紛失';if(u.status==='紛失後作成済み')return '紛失後作成済み';if(u.status==='移転中'){const from=u.holderId?memberName(u.holderId):'管理者';const to=u.transferToAdmin?'管理者':memberName(u.transferToMemberId);return `${from} → ${to}（受け取り待ち）`}return u.holderId?memberName(u.holderId):'未割当'}
-function pushUniformHistory(u,action,extra={}){u.history=u.history||[];u.history.push({at:isoNow(),by:currentUser?.id||'',byName:currentUser?.name||'',action,...extra});u.updatedAt=isoNow()}
-function uniformsForMember(mid){return db.uniforms.filter(u=>u.holderId===mid||u.transferToMemberId===mid)}
-function uniformsForUser(){const mids=currentUser?.memberIds||[];return db.uniforms.filter(u=>mids.includes(u.holderId)||mids.includes(u.transferToMemberId))}
-function fmtAt(x){return x?String(x).slice(0,16).replace('T',' '):'-'}
-function lastUniformAction(u){return (u.history||[]).slice(-1)[0]||null}
-function lastUniformPhysical(u){return (u.history||[]).slice().reverse().find(h=>String(h.action||'').includes('現物あり'))||null}
-function uniformActionText(u){const h=lastUniformAction(u);return h?`${h.action} / ${fmtAt(h.at)} / ${h.byName||userName(h.by)||'-'}`:'履歴なし'}
-function uniformPhysicalText(u){const h=lastUniformPhysical(u);return h?`現物あり送信：${fmtAt(h.at)} / ${h.byName||userName(h.by)||'-'}`:'現物あり送信：未確認'}
-function uniformPage(){const mids=currentUser?.memberIds||[];return `<div class="card"><h2>ユニフォーム</h2><div class="notice soft">現物確認と、別メンバ・管理者への受け渡しをここで行います。移転中は受け取り側が「現物あり」を押すまで完了しません。</div>${mids.map(mid=>`<div class="uniformMember"><h3>${esc(memberName(mid))}</h3>${uniformsForMember(mid).map(u=>uniformUserRow(u,mid)).join('')||"<div class='empty'>この子のユニフォームはありません</div>"}</div>`).join('')||"<div class='empty'>紐づく子供がいません</div>"}</div>`}
-function uniformUserRow(u,mid){const incoming=u.status==='移転中'&&u.transferToMemberId===mid;const outgoing=u.status==='移転中'&&u.holderId===mid;const current=u.holderId===mid&&u.status!=='移転中';let buttons="";if(incoming){buttons=`<button class="mini" onclick="confirmUniformPhysical('${u.id}',true)">現物あり</button><button class="mini danger" onclick="confirmUniformPhysical('${u.id}',false)">現物なし</button>`}else if(current){buttons=`<button class="mini secondary" onclick="openModal('uniCheck','${u.id}')">保有確認</button><button class="mini" onclick="openModal('uniTransfer','${u.id}')">わたす</button>`}else if(outgoing){buttons=`<button class="mini ghost" onclick="showUniformHistory('${u.id}')">履歴</button>`}return `<div class="uniformRow ${u.status==='移転中'?'transfer':''}"><div class="main"><b>${esc(uniformLabel(u))}</b><div class="small"><b>ステータス：</b><span class="pill ${uniformStatusClass(u.status)}">${esc(u.status)}</span> ${esc(uniformOwnerText(u))}</div><div class="small"><b>最後のアクション：</b>${esc(uniformActionText(u))}</div>${incoming?`<div class="small warnText">受け取り確認待ちです</div>`:""}${outgoing?`<div class="small warnText">渡し先の受け取り確認待ちです</div>`:""}</div><div class="actions">${buttons}</div></div>`}
-function uniformCheckForm(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return"";return `<div class="notice soft">${esc(uniformLabel(u))} の現物確認を送ります。</div><div class="row"><button onclick="confirmUniformPhysical('${id}',true)">現物あり</button><button class="danger" onclick="confirmUniformPhysical('${id}',false)">現物なし</button></div>`}
-function uniformTransferForm(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return"";const mids=db.members.filter(m=>m.id!==u.holderId);return `<div class="notice soft">${esc(uniformLabel(u))} を渡す先を選んでください。相手が「現物あり」を押すまで移転中になります。</div><label>渡す先</label><select id="uniTransferTo"><option value="admin">管理者に渡す</option>${mids.map(m=>`<option value="${m.id}">${esc(m.nickname)} / ${esc(userName(m.userId))}</option>`).join('')}</select><button class="full" onclick="requestUniformTransfer('${id}')">わたす</button>`}
-function requestUniformTransfer(id){const u=db.uniforms.find(x=>x.id===id);const to=$('uniTransferTo').value;if(!u)return;if(u.status==='移転中'){alert('すでに移転中です');return}u.transferFromMemberId=u.holderId||'';u.transferToAdmin=to==='admin';u.transferToMemberId=to==='admin'?'':to;u.status='移転中';pushUniformHistory(u,'わたす申請',{fromMemberId:u.transferFromMemberId,toMemberId:u.transferToMemberId,toAdmin:u.transferToAdmin});closeModal();save()}
-function confirmUniformPhysical(id,has){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(u.status==='移転中'){if(u.transferToAdmin){alert('管理者への受け渡しは、管理者のユニ管理画面で受取確認します');return}if(has){u.holderId=u.transferToMemberId;u.status='現物あり';pushUniformHistory(u,'受取確認・現物あり',{holderId:u.holderId});clearUniformTransfer(u)}else{pushUniformHistory(u,'受取確認・現物なし',{transferToMemberId:u.transferToMemberId});alert('現物なしとして記録しました。移転中のまま管理者にも表示されます。')}}else{u.status=has?'現物あり':'現物なし';pushUniformHistory(u,has?'保有確認・現物あり':'保有確認・現物なし',{holderId:u.holderId})}closeModal();save()}
-function clearUniformTransfer(u){u.transferFromMemberId='';u.transferToMemberId='';u.transferToAdmin=false}
-function adminReceiveUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を管理者が受け取り済みにしますか？`))return;u.holderId='';u.status='管理者保有';pushUniformHistory(u,'管理者受取確認・現物あり',{});clearUniformTransfer(u);save()}
-function adminAssignUniformForm(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return"";return `<div class="notice soft">管理者保有の ${esc(uniformLabel(u))} をメンバに渡します。受け取り側が現物ありを押すまで移転中です。</div><label>渡すメンバ</label><select id="uniAssignTo">${db.members.map(m=>`<option value="${m.id}">${esc(m.nickname)} / ${esc(userName(m.userId))}</option>`).join('')}</select><button class="full" onclick="adminAssignUniform('${id}')">メンバにわたす</button>`}
-function adminAssignUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;u.holderId='';u.transferFromMemberId='';u.transferToMemberId=$('uniAssignTo').value;u.transferToAdmin=false;u.status='移転中';pushUniformHistory(u,'管理者からメンバへわたす',{toMemberId:u.transferToMemberId});closeModal();save()}
-function markUniformLost(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を紛失にしますか？\nこのユニフォームは誰にも属さない状態になります。`))return;u.holderId='';u.status='紛失';clearUniformTransfer(u);pushUniformHistory(u,'紛失に変更',{});save()}
-function recreateLostUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を紛失後作成済みにして、同じ番号を管理者保有として新規作成しますか？`))return;u.status='紛失後作成済み';u.holderId='';clearUniformTransfer(u);pushUniformHistory(u,'紛失後作成済みに変更',{});const nu={id:uid('uni'),type:u.type,number:u.number,holderId:'',status:'管理者保有',history:[]};pushUniformHistory(nu,'紛失後の再作成',{sourceLostId:u.id});db.uniforms.push(nu);save()}
-function showUniformHistory(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;const lines=(u.history||[]).slice(-10).map(h=>`${(h.at||'').slice(0,16).replace('T',' ')} ${h.byName||userName(h.by)||''} ${h.action}`).join('\n')||'履歴なし';alert(`${uniformLabel(u)}\n${uniformOwnerText(u)}\n\n${lines}`)}
-function adminReceiveUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を管理者が受け取り済みにしますか？`))return;u.holderId='';u.status='管理者保有';pushUniformHistory(u,'管理者受取確認・現物あり',{});clearUniformTransfer(u);save()}
-function adminAssignUniformForm(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return"";return `<div class="notice soft">管理者保有の ${esc(uniformLabel(u))} をメンバに渡します。受け取り側が現物ありを押すまで移転中です。</div><label>渡すメンバ</label><select id="uniAssignTo">${db.members.map(m=>`<option value="${m.id}">${esc(m.nickname)} / ${esc(userName(m.userId))}</option>`).join('')}</select><button class="full" onclick="adminAssignUniform('${id}')">メンバにわたす</button>`}
-function adminAssignUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;u.holderId='';u.transferFromMemberId='';u.transferToMemberId=$('uniAssignTo').value;u.transferToAdmin=false;u.status='移転中';pushUniformHistory(u,'管理者からメンバへわたす',{toMemberId:u.transferToMemberId});closeModal();save()}
-function markUniformLost(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を紛失にしますか？\nこのユニフォームは誰にも属さない状態になります。`))return;u.holderId='';u.status='紛失';clearUniformTransfer(u);pushUniformHistory(u,'紛失に変更',{});save()}
-function recreateLostUniform(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;if(!confirm(`${uniformLabel(u)} を紛失後作成済みにして、同じ番号を管理者保有として新規作成しますか？`))return;u.status='紛失後作成済み';u.holderId='';clearUniformTransfer(u);pushUniformHistory(u,'紛失後作成済みに変更',{});const nu={id:uid('uni'),type:u.type,number:u.number,holderId:'',status:'管理者保有',history:[]};pushUniformHistory(nu,'紛失後の再作成',{sourceLostId:u.id});db.uniforms.push(nu);save()}
-function showUniformHistory(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return;const lines=(u.history||[]).slice(-10).map(h=>`${fmtAt(h.at)} ${h.byName||userName(h.by)||''} ${h.action}`).join('\n')||'履歴なし';alert(`${uniformLabel(u)}\n${uniformOwnerText(u)}\n\n${lines}`)}
-function uniformAdmin(){const lost=db.uniforms.filter(u=>u.status==='紛失'||u.status==='紛失後作成済み');const types=[...new Set([...(db.uniformTypes||[]),...db.uniforms.map(u=>u.type)])].filter(Boolean);return `<div class="card"><h2>ユニフォームセット・番号登録</h2>${explain('ユニフォームセットを登録し、番号を一括追加すると、管理者保有のユニフォームとして台帳に並びます。管理者保有はグレー、現物ありは緑、移転中は黄色、現物なし・紛失は赤系で表示します。四角を押すと詳細と操作が開きます。')}<label>ユニフォームセット</label><input id="uniType" placeholder="例：赤・白・公式戦用"><button class="secondary full" onclick="addUniformType()">ユニフォームセット追加</button><label>番号一括登録</label><div class="grid3"><select id="uniTypeSel">${db.uniformTypes.map(x=>`<option>${esc(x)}</option>`).join("")}</select><input id="uniFrom" type="number" value="1"><input id="uniTo" type="number" value="12"></div><button class="full" onclick="addUniformRange()">番号を一括追加</button></div><div class="card"><h2>ユニフォーム台帳・操作</h2><div class="small">番号の四角をタップすると、詳細・履歴・実行可能な操作が開きます。</div>${types.map(t=>uniformTypeGrid(t, db.uniforms.filter(u=>u.type===t && u.status!=='紛失後作成済み'))).join('')||"<div class='empty'>ユニフォームがありません</div>"}</div>${lost.length?`<div class="card"><h2>紛失リスト</h2><div class="small">紛失後に同じ番号を作り直した場合は、紛失後作成済みにできます。</div><div class="uniformTileGrid">${lost.map(uniformTile).join('')}</div></div>`:""}`}
-function uniformTypeGrid(type,arr){return `<div class="uniformTypeBlock"><h3>${esc(type)}</h3><div class="uniformTileGrid">${arr.sort((a,b)=>Number(a.number)-Number(b.number)||String(a.number).localeCompare(String(b.number))).map(uniformTile).join('')||"<div class='empty'>なし</div>"}</div></div>`}
-function uniformTile(u){const owner=uniformTileOwner(u);return `<button class="uniformTile ${uniformStatusClass(u.status)}" onclick="openModal('uniAdminDetail','${u.id}')"><b>#${esc(u.number)}</b><span>${esc(owner)}</span><em>${esc(u.status)}</em></button>`}
-function uniformTileOwner(u){if(u.status==='管理者保有')return '管理者';if(u.status==='移転中'){if(u.transferToAdmin)return `${memberName(u.holderId||u.transferFromMemberId)}→管理者`;return `${memberName(u.holderId||u.transferFromMemberId)}→${memberName(u.transferToMemberId)}`}if(u.status==='紛失'||u.status==='紛失後作成済み')return 'なし';return u.holderId?memberName(u.holderId):'なし'}
-function uniformAdminDetailForm(id){const u=db.uniforms.find(x=>x.id===id);if(!u)return"";let actions='';if(u.status==='移転中'&&u.transferToAdmin){actions+=`<button class="full" onclick="adminReceiveUniform('${u.id}')">現物あり：管理者受取</button>`}else if(u.status==='管理者保有'){actions+=`<button class="full" onclick="modal='uniAdminAssign';renderApp()">メンバにわたす</button>`}else if(u.status==='現物なし'){actions+=`<button class="full danger" onclick="markUniformLost('${u.id}')">紛失にする</button>`}else if(u.status==='紛失'){actions+=`<button class="full" onclick="recreateLostUniform('${u.id}')">紛失後作成済み</button>`}const hist=(u.history||[]).slice(-6).reverse().map(h=>`<div class="historyLine">${esc(fmtAt(h.at))}　${esc(h.byName||userName(h.by)||'')}　${esc(h.action)}</div>`).join('')||"<div class='empty'>履歴なし</div>";return `<div class="detailHead ${uniformStatusClass(u.status)}"><b>${esc(uniformLabel(u))}</b><span>${esc(u.status)}</span></div><div class="kv"><div>状況</div><div>${esc(uniformOwnerText(u))}</div><div>現物確認</div><div>${esc(uniformPhysicalText(u))}</div><div>最終操作</div><div>${esc(uniformActionText(u))}</div></div><div class="sectionTitle">できる操作</div>${actions||"<div class='empty'>この状態で管理者が行う操作はありません</div>"}<div class="sectionTitle">直近履歴</div>${hist}`}
-function uniformAdminActionRow(u){return uniformTile(u)}
-function uniformLostRow(u){return uniformTile(u)}
-function uniformLedgerRow(u){return uniformTile(u)}
-function addUniformType(){const v=$('uniType').value.trim();if(v&&!db.uniformTypes.includes(v)){db.uniformTypes.push(v);save()}else if(!v){alert('ユニフォームセット名を入力してください')}}
-function addUniformRange(){const type=$('uniTypeSel').value;let a=Number($('uniFrom').value),b=Number($('uniTo').value);if(!type||!a||!b){alert('ユニフォームセットと番号範囲を入力してください');return}if(a>b)[a,b]=[b,a];let nadd=0;for(let n=a;n<=b;n++){if(!activeUniforms().some(u=>u.type===type&&String(u.number)===String(n))){const u={id:uid('uni'),type,number:String(n),holderId:'',status:'管理者保有',history:[]};pushUniformHistory(u,'番号一括登録',{});db.uniforms.push(u);nadd++}}save();alert(`${nadd}件追加しました。管理者向けリストに管理者保有として表示します。`)}
-function profilePage(){return `<div class="card"><h2>自分の設定</h2><label>表示名</label><input id="myName" value="${esc(currentUser.name)}"><label>新しいパスワード</label><input id="myPw" type="password" placeholder="空欄なら変更しない"><button onclick="saveProfile()">保存</button></div><div class="card"><h2>過去結果</h2>${resultsBox()}</div>`}
-function saveProfile(){currentUser.name=$("myName").value.trim()||currentUser.name;const pw=$("myPw").value;if(pw)currentUser.password=pw;db.users=db.users.map(u=>u.id===currentUser.id?currentUser:u);save()}
-function resultsBox(){const past=db.games.filter(g=>g.date<=today()).sort((a,b)=>b.date.localeCompare(a.date));const goals=allGoals();const rank=Object.entries(goals.reduce((a,g)=>{a[g.memberId]=(a[g.memberId]||0)+1;return a},{})).sort((a,b)=>b[1]-a[1]).slice(0,10);return `<div class="sectionTitle">試合結果</div>${past.map(g=>`<div class="small"><b>${esc(g.date)} ${esc(g.name)}</b> ${(g.matches||[]).map(m=>`${esc(m.opponent)} ${m.own}-${m.against}`).join(' / ')}</div>`).join("")||"<div class='empty'>記録なし</div>"}<div class="sectionTitle">得点ランキング</div>${rank.map(([id,n],i)=>`<span class="pill ${i===0?'dark':'blue'}">${i+1}. ${esc(memberName(id))} ${n}</span>`).join("")||"<div class='empty'>得点なし</div>"}`}
-function allGoals(){const arr=[];db.games.forEach(g=>(g.matches||[]).forEach(m=>(m.scorers||[]).forEach(id=>arr.push({gameId:g.id,memberId:id,fy:fiscalYear(g.date)}))));return arr}
-function paymentsAdmin(){return duesManagePage()}
-function markPaid(){const mid=$("payMember")?.value,m=$("payMonth")?.value;if(!mid||!m)return;db.payments=db.payments.filter(p=>!(p.memberId===mid&&p.month===m));db.payments.push({memberId:mid,month:m,status:"paid",paidAt:isoNow(),at:isoNow(),paidBy:currentUser.id,paidByName:currentUser.name});save()}
-function templatesAdmin(){const kinds=[['item','持ち物'],['note','注意事項'],['place','場所'],['opponent','対戦チーム']];return `<div class="card"><h2>テンプレ追加</h2><label>種別</label><select id="tplKind">${kinds.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select><label>タイトル</label><input id="tplTitle"><label>内容（場所・対戦チームは空でOK）</label><textarea id="tplBody"></textarea><button onclick="addTemplate()">追加</button></div><div class="card"><h2>テンプレ一覧</h2>${kinds.map(([k,l])=>`<h3>${l}</h3>${db.templates[k].map(x=>`<div class="compactItem"><div class="main"><b>${esc(x.title)}</b><div class="small">${esc(x.body||'')}</div></div><div class="actions"><button class="mini ghost" onclick="editTemplate('${k}','${x.id}')">編集</button><button class="mini danger" onclick="deleteTemplate('${k}','${x.id}')">削除</button></div></div>`).join("")||"<div class='empty'>なし</div>"}`).join("")}</div>`}
-function addTemplate(){const k=$("tplKind").value,t=$("tplTitle").value.trim(),b=$("tplBody").value;if(!t)return;db.templates[k].push({id:uid(k),title:t,body:b});save()}
-function editTemplate(k,id){const x=db.templates[k].find(v=>v.id===id);const t=prompt("タイトル",x.title);if(t===null)return;const b=(k==='item'||k==='note')?prompt("内容",x.body||""):"";x.title=t.trim()||x.title;x.body=b??x.body;save()}
-function deleteTemplate(k,id){if(confirm("削除しますか")){db.templates[k]=db.templates[k].filter(x=>x.id!==id);save()}}
-function subteamsAdmin(){return `<div class="card"><h2>サブチーム追加</h2><input id="stName" placeholder="例：Aチーム"><button onclick="addSubteam()">追加</button></div><div class="card"><h2>サブチーム一覧</h2>${db.subteams.map(s=>`<div class="listItem"><div class="row"><b>${esc(s.name)}</b><button class="mini danger fit" onclick="deleteSubteam('${s.id}')">削除</button></div><div class="memberGrid">${db.members.map(m=>`<label class="checkChip"><input type="checkbox" ${s.memberIds.includes(m.id)?'checked':''} onchange="toggleSubteamMember('${s.id}','${m.id}',this.checked)"><span>${esc(m.nickname)}</span></label>`).join("")}</div></div>`).join("")||"<div class='empty'>なし</div>"}</div>`}
-function addSubteam(){const n=$("stName").value.trim();if(n){db.subteams.push({id:uid('st'),name:n,memberIds:[]});save()}}
-function deleteSubteam(id){if(confirm("削除しますか")){db.subteams=db.subteams.filter(s=>s.id!==id);db.practices.forEach(p=>p.subteamIds=(p.subteamIds||[]).filter(x=>x!==id));save()}}
-function toggleSubteamMember(sid,mid,on){const s=db.subteams.find(x=>x.id===sid);s.memberIds=s.memberIds||[];if(on&&!s.memberIds.includes(mid))s.memberIds.push(mid);if(!on)s.memberIds=s.memberIds.filter(x=>x!==mid);save(false)}
-function openModal(kind,id=""){modal=kind;editingId=id;renderApp()}function closeModal(){modal="";editingId="";renderApp()}
-function modalHtml(){if(!modal)return"";let inner="";if(modal.startsWith('game'))inner=gameForm(modal==='gameEdit'?editingId:'');else if(modal==='callup')inner=callupForm(editingId);else if(modal==='score')inner=scoreForm(editingId);else if(modal==='practiceBulk')inner=practiceBulkForm();else if(modal==='practiceEdit')inner=practiceEditForm(editingId);else if(modal==='noticeNew')inner=noticeForm();else if(modal==='memberNew'||modal==='memberEdit')inner=memberForm(modal==='memberEdit'?editingId:'');else if(modal==='userNew'||modal==='userEdit')inner=userForm(modal==='userEdit'?editingId:'');else if(modal==='uniCheck')inner=uniformCheckForm(editingId);else if(modal==='uniTransfer')inner=uniformTransferForm(editingId);else if(modal==='uniAdminAssign')inner=adminAssignUniformForm(editingId);else if(modal==='uniAdminDetail')inner=uniformAdminDetailForm(editingId);return `<div class="modalShade" onclick="if(event.target.className==='modalShade')closeModal()"><div class="modal"><div class="row"><h2>${modalTitle()}</h2><button class="mini ghost fit" onclick="closeModal()">閉じる</button></div>${inner}</div></div>`}
-function modalTitle(){return {gameNew:"試合登録",gameEdit:"試合変更",callup:"招集編集",score:"試合記録",practiceBulk:"練習一括追加",practiceEdit:"練習編集",noticeNew:"通知作成",memberNew:"メンバ追加",memberEdit:"メンバ編集",userNew:"ユーザー追加",userEdit:"ユーザー編集",uniCheck:"保有確認",uniTransfer:"わたす",uniAdminAssign:"メンバにわたす",uniAdminDetail:"ユニフォーム詳細"}[modal]||"編集"}
-function gameForm(id){const g=id?db.games.find(x=>x.id===id):{};const placeOpts=db.templates.place.map(x=>`<option ${g.place===x.title?'selected':''}>${esc(x.title)}</option>`).join("");const opp=x=>`<label class="checkChip"><input type="checkbox" value="${esc(x.title)}" ${(g.opponents||[]).includes(x.title)?'checked':''}><span>${esc(x.title)}</span></label>`;return `<label>試合名</label><input id="gName" value="${esc(g.name||'')}"><div class="grid2"><div><label>日付</label><input id="gDate" type="date" value="${esc(g.date||today())}"></div><div><label>回答締切</label><input id="gDeadline" type="date" value="${esc(g.deadline||g.date||today())}"></div></div><label>場所</label><div class="grid2"><select id="gPlaceSel"><option value="">テンプレ選択</option>${placeOpts}</select><input id="gPlaceFree" placeholder="直接入力" value="${db.templates.place.some(x=>x.title===g.place)?'':esc(g.place||'')}"></div><label>時間</label><div class="grid2"><input id="gStart" type="time" value="${esc(g.startTime||'09:00')}"><input id="gEnd" type="time" value="${esc(g.endTime||'12:00')}"></div><label>最低人数</label><input id="gMin" type="number" value="${esc(g.minPlayers||8)}"><label>ユニフォーム</label><input id="gUniforms" value="${esc((g.uniforms||[]).join(','))}" placeholder="赤,青"><label>対戦チーム</label><div class="memberGrid" id="gOppChecks">${db.templates.opponent.map(opp).join("")}</div><input id="gOppFree" placeholder="追加相手をカンマ区切り" value=""><label>持ち物</label><select id="gItemTpl" onchange="appendTpl('item','gItemTpl','gItems')"><option value="">テンプレから追記</option>${db.templates.item.map(x=>`<option value="${x.id}">${esc(x.title)}</option>`).join("")}</select><textarea id="gItems">${esc(g.items||'')}</textarea><label>注意事項</label><select id="gNoteTpl" onchange="appendTpl('note','gNoteTpl','gNotes')"><option value="">テンプレから追記</option>${db.templates.note.map(x=>`<option value="${x.id}">${esc(x.title)}</option>`).join("")}</select><textarea id="gNotes">${esc(g.notes||'')}</textarea><button class="full" onclick="saveGame('${id||''}')">保存</button>`}
-function appendTpl(kind,sel,out){const id=$(sel).value;if(!id)return;const x=db.templates[kind].find(t=>t.id===id);$(out).value=[$(out).value,x?.body||""].filter(Boolean).join("\n");$(sel).value=""}
-function saveGame(id){let g=id?db.games.find(x=>x.id===id):{id:uid('g'),callMemberIds:[],matches:[]};const place=$("gPlaceFree").value.trim()||$("gPlaceSel").value;const checks=[...document.querySelectorAll('#gOppChecks input:checked')].map(x=>x.value);const free=$("gOppFree").value.split(',').map(x=>x.trim()).filter(Boolean);Object.assign(g,{name:$("gName").value.trim()||"試合",date:$("gDate").value,deadline:$("gDeadline").value||$("gDate").value,place,startTime:$("gStart").value,endTime:$("gEnd").value,minPlayers:Number($("gMin").value)||8,uniforms:$("gUniforms").value.split(',').map(x=>x.trim()).filter(Boolean),opponents:[...new Set([...checks,...free])],items:$("gItems").value,notes:$("gNotes").value});if(!id)db.games.push(g);closeModal();save()}
-function deleteGame(id){if(confirm('試合を削除しますか')){db.games=db.games.filter(g=>g.id!==id);db.callReplies=db.callReplies.filter(r=>r.gameId!==id);save()}}
-function callupForm(id){const g=db.games.find(x=>x.id===id);if(!g)return"";return `<div class="notice">学年・サブチームで足してから、個別に外せます。保存時に未回答者のアクションに出ます。</div><div class="grid3">${[1,2,3,4,5,6].map(gr=>`<button class="mini secondary" onclick="callAddGrade(${gr})">${gr}年追加</button>`).join("")}</div><div class="grid2" style="margin-top:7px">${db.subteams.map(s=>`<button class="mini secondary" onclick="callAddSub('${s.id}')">${esc(s.name)}</button>`).join("")}<button class="mini danger" onclick="callClear()">全解除</button></div><div class="memberGrid" id="callChecks" style="margin-top:9px">${db.members.map(m=>`<label class="checkChip"><input type="checkbox" value="${m.id}" ${(g.callMemberIds||[]).includes(m.id)?'checked':''}><span>${esc(m.nickname)}</span></label>`).join("")}</div><button class="full" onclick="saveCallup('${id}')">保存</button>`}
-function callSet(ids,on=true){ids.forEach(id=>{const el=document.querySelector(`#callChecks input[value="${id}"]`);if(el)el.checked=on})}
-function callAddGrade(gr){callSet(db.members.filter(m=>grade(m.entranceYear)===gr).map(m=>m.id),true)}
-function callAddSub(sid){callSet(db.subteams.find(s=>s.id===sid)?.memberIds||[],true)}
-function callClear(){document.querySelectorAll('#callChecks input').forEach(x=>x.checked=false)}
-function saveCallup(id){const g=db.games.find(x=>x.id===id);g.callMemberIds=[...document.querySelectorAll('#callChecks input:checked')].map(x=>x.value);closeModal();save()}
-function scoreForm(id){const g=db.games.find(x=>x.id===id);if(!g)return"";return `<div class="card flat"><h3>${esc(g.name)}</h3>${(g.matches||[]).map((m,i)=>`<div class="compactItem"><div class="main"><b>${esc(m.opponent)}</b><div class="small">${m.own}-${m.against} / 得点:${(m.scorers||[]).map(memberName).join('、')||'-'}</div></div><button class="mini danger fit" onclick="deleteMatch('${id}',${i})">削除</button></div>`).join("")||"<div class='empty'>まだ記録なし</div>"}</div><label>対戦相手</label><input id="mOpp"><div class="grid2"><div><label>自得点</label><input id="mOwn" type="number" value="0"></div><div><label>相手得点</label><input id="mAgainst" type="number" value="0"></div></div><label>得点者（得点数分チェック。複数得点は同じ人を下の追加入力に書く）</label><div class="memberGrid">${db.members.map(m=>`<label class="checkChip"><input type="checkbox" value="${m.id}" name="scorer"><span>${esc(m.nickname)}</span></label>`).join("")}</div><input id="mExtraScorers" placeholder="追加得点者名をカンマ区切り（任意）"><button class="full" onclick="addMatch('${id}')">マッチ追加</button>`}
-function addMatch(id){const g=db.games.find(x=>x.id===id);const scorers=[...document.querySelectorAll('input[name="scorer"]:checked')].map(x=>x.value);const extra=$("mExtraScorers").value.split(',').map(n=>n.trim()).filter(Boolean).map(n=>db.members.find(m=>m.nickname===n)?.id).filter(Boolean);g.matches=g.matches||[];g.matches.push({id:uid('mt'),opponent:$("mOpp").value.trim()||"相手",own:Number($("mOwn").value)||0,against:Number($("mAgainst").value)||0,scorers:[...scorers,...extra]});save(false);openModal('score',id)}
-function deleteMatch(id,i){const g=db.games.find(x=>x.id===id);g.matches.splice(i,1);save(false);openModal('score',id)}
-function practiceBulkForm(){return `<div class="notice">場所はテンプレ選択でも直接入力でもOK。対象は学年とサブチームを両方指定できます。</div><div class="grid2"><div><label>開始日</label><input id="pFrom" type="date" value="${today()}"></div><div><label>終了日</label><input id="pTo" type="date" value="${today()}"></div></div><label>曜日</label><select id="pWeek">${['日','月','火','水','木','金','土'].map((d,i)=>`<option value="${i}">${d}曜</option>`).join("")}</select><label>時間</label><div class="grid2"><input id="pStart" type="time" value="09:00"><input id="pEnd" type="time" value="12:00"></div><label>場所</label><div class="grid2"><select id="pPlaceSel"><option value="">テンプレ選択</option>${db.templates.place.map(x=>`<option>${esc(x.title)}</option>`).join("")}</select><input id="pPlaceFree" placeholder="直接入力"></div><label>対象学年</label><div class="grid3">${[1,2,3,4,5,6].map(gr=>`<label class="checkChip"><input type="checkbox" value="${gr}" name="pGrade"><span>${gr}年</span></label>`).join("")}</div><label>対象サブチーム</label><div class="grid2">${db.subteams.map(s=>`<label class="checkChip"><input type="checkbox" value="${s.id}" name="pSub"><span>${esc(s.name)}</span></label>`).join("")||"<div class='empty'>なし</div>"}</div><button class="full" onclick="savePracticeBulk()">一括作成</button>`}
-function savePracticeBulk(){let d=asDate($("pFrom").value),to=asDate($("pTo").value),w=Number($("pWeek").value),n=0;const place=$("pPlaceFree").value.trim()||$("pPlaceSel").value||"未定";const grades=[...document.querySelectorAll('input[name="pGrade"]:checked')].map(x=>Number(x.value));const subs=[...document.querySelectorAll('input[name="pSub"]:checked')].map(x=>x.value);while(d<=to){if(d.getDay()===w){db.practices.push({id:uid('p'),date:d.toISOString().slice(0,10),place,startTime:$("pStart").value,endTime:$("pEnd").value,targetGrades:grades,subteamIds:subs});n++}d.setDate(d.getDate()+1)}closeModal();save();alert(`${n}件作成しました`)}
-function practiceEditForm(id){const p=db.practices.find(x=>x.id===id);if(!p)return"";return `<label>日付</label><input id="epDate" type="date" value="${p.date}"><label>時間</label><div class="grid2"><input id="epStart" type="time" value="${esc(p.startTime)}"><input id="epEnd" type="time" value="${esc(p.endTime)}"></div><label>場所</label><input id="epPlace" value="${esc(p.place)}"><label>対象学年</label><div class="grid3">${[1,2,3,4,5,6].map(gr=>`<label class="checkChip"><input type="checkbox" value="${gr}" name="epGrade" ${(p.targetGrades||[]).includes(gr)?'checked':''}><span>${gr}年</span></label>`).join("")}</div><label>対象サブチーム</label><div class="grid2">${db.subteams.map(s=>`<label class="checkChip"><input type="checkbox" value="${s.id}" name="epSub" ${(p.subteamIds||[]).includes(s.id)?'checked':''}><span>${esc(s.name)}</span></label>`).join("")||"<div class='empty'>なし</div>"}</div><div class="row"><button onclick="savePracticeEdit('${id}')">保存</button><button class="danger" onclick="deletePractice('${id}')">削除</button></div>`}
-function savePracticeEdit(id){const p=db.practices.find(x=>x.id===id);p.date=$("epDate").value;p.startTime=$("epStart").value;p.endTime=$("epEnd").value;p.place=$("epPlace").value.trim()||"未定";p.targetGrades=[...document.querySelectorAll('input[name="epGrade"]:checked')].map(x=>Number(x.value));p.subteamIds=[...document.querySelectorAll('input[name="epSub"]:checked')].map(x=>x.value);closeModal();save()}
-function deletePractice(id){if(confirm('練習を削除しますか')){db.practices=db.practices.filter(p=>p.id!==id);db.practiceAbsences=db.practiceAbsences.filter(a=>a.practiceId!==id);closeModal();save()}}
-function noticeForm(){return `<label>タイトル</label><input id="nTitle"><label>本文</label><textarea id="nBody"></textarea><label>対象</label><div class="grid2"><label class="checkChip"><input type="checkbox" id="nAll"><span>全体</span></label></div><div class="sectionTitle">学年</div><div class="grid3">${[1,2,3,4,5,6].map(gr=>`<label class="checkChip"><input type="checkbox" value="${gr}" name="nGrade"><span>${gr}年</span></label>`).join("")}</div><div class="sectionTitle">サブチーム</div><div class="grid2">${db.subteams.map(s=>`<label class="checkChip"><input type="checkbox" value="${s.id}" name="nSub"><span>${esc(s.name)}</span></label>`).join("")||"<div class='empty'>なし</div>"}</div><button class="full" onclick="saveNotice()">通知を登録</button>`}
-function saveNotice(){const n={id:uid('n'),date:today(),title:$("nTitle").value.trim()||"連絡",body:$("nBody").value,targets:{all:$("nAll").checked,grades:[...document.querySelectorAll('input[name="nGrade"]:checked')].map(x=>Number(x.value)),subteams:[...document.querySelectorAll('input[name="nSub"]:checked')].map(x=>x.value)},appendLog:[],acks:[],replies:[],at:isoNow()};if(!n.targets.all&&!n.targets.grades.length&&!n.targets.subteams.length)n.targets.all=true;db.notices.push(n);closeModal();save()}
-function appendNotice(id){const txt=prompt('追記内容');if(!txt)return;const n=db.notices.find(x=>x.id===id);n.appendLog=n.appendLog||[];n.appendLog.push({at:isoNow(),text:txt});save()}
-function memberForm(id){const m=id?db.members.find(x=>x.id===id):{};return `<label>ニックネーム</label><input id="mNick" value="${esc(m.nickname||'')}"><label>入学年度</label><input id="mYear" type="number" value="${esc(m.entranceYear||schoolYear())}"><label>家族ユーザー</label><select id="mUser">${db.users.map(u=>`<option value="${u.id}" ${m.userId===u.id?'selected':''}>${esc(u.name)} / ${roleLabel(u.role)}</option>`).join("")}</select><div class="row"><button onclick="saveMember('${id||''}')">保存</button>${id?`<button class="danger" onclick="deleteMember('${id}')">削除</button>`:""}</div>`}
-function saveMember(id){let m=id?db.members.find(x=>x.id===id):{id:uid('m')};const oldUser=m.userId;m.nickname=$("mNick").value.trim()||"メンバ";m.entranceYear=Number($("mYear").value)||schoolYear();m.userId=$("mUser").value;if(!id)db.members.push(m);db.users.forEach(u=>u.memberIds=(u.memberIds||[]).filter(x=>x!==m.id));const u=db.users.find(x=>x.id===m.userId);if(u&&!u.memberIds.includes(m.id))u.memberIds.push(m.id);closeModal();save()}
-function deleteMember(id){if(confirm('メンバを削除しますか')){db.members=db.members.filter(m=>m.id!==id);db.users.forEach(u=>u.memberIds=(u.memberIds||[]).filter(x=>x!==id));db.games.forEach(g=>g.callMemberIds=(g.callMemberIds||[]).filter(x=>x!==id));db.callReplies=db.callReplies.filter(r=>r.memberId!==id);db.subteams.forEach(s=>s.memberIds=(s.memberIds||[]).filter(x=>x!==id));db.uniforms.forEach(u=>{if(u.holderId===id){u.holderId="";u.status="管理者保有";pushUniformHistory(u,"メンバ削除に伴い管理者保有",{})}});closeModal();save()}}
-function showMemberDetail(id){const fy=schoolYear();const games=db.games.filter(g=>fiscalYear(g.date)===fy&&replyFor(g.id,id)?.answer==='参加').length;const practices=db.practices.filter(p=>fiscalYear(p.date)===fy).length;const abs=db.practiceAbsences.filter(a=>a.memberId===id&&fiscalYear(a.date)===fy).length;const goals=allGoals().filter(g=>g.memberId===id&&g.fy===fy).length;alert(`${memberName(id)}\n試合出場回数: ${games}\n練習出席回数: ${Math.max(0,practices-abs)}\n練習やすみ回数: ${abs}\n得点: ${goals}`)}
-function userForm(id){const u=id?db.users.find(x=>x.id===id):{};return `<label>ユーザー名</label><input id="uName" value="${esc(u.name||'')}"><label>パスワード</label><input id="uPw" value="${esc(u.password||'11111')}"><label>権限</label><select id="uRole"><option value="general" ${u.role==='general'?'selected':''}>一般</option><option value="admin" ${u.role==='admin'?'selected':''}>管理者</option><option value="accounting" ${u.role==='accounting'?'selected':''}>会計管理者</option><option value="super" ${u.role==='super'?'selected':''}>システム管理者</option></select><div class="row"><button onclick="saveUser('${id||''}')">保存</button>${id?`<button class="danger" onclick="deleteUser('${id}')">削除</button>`:""}</div>`}
-function saveUser(id){let u=id?db.users.find(x=>x.id===id):{id:uid('u'),memberIds:[]};u.name=$("uName").value.trim()||"ユーザー";u.password=$("uPw").value||"11111";u.role=$("uRole").value;if(!id)db.users.push(u);closeModal();save()}
-function deleteUser(id){if(db.members.some(m=>m.userId===id)){alert('メンバが紐づいているため削除できません');return}if(confirm('ユーザーを削除しますか')){db.users=db.users.filter(u=>u.id!==id);closeModal();save()}}
-function hardOpenV11(){location.href=location.pathname+"?t="+Date.now()}
-window.addEventListener('DOMContentLoaded',()=>{const uid=localStorage.getItem('soccer.currentUserId');currentUser=db.users.find(u=>u.id===uid)||null;if(currentUser){page='contact';startPolling();remoteLoad(true)}renderApp()});
+async function sync(b={action:'read'},path='/team'){
+  let r
+  if(demo){
+    const next=structuredClone(demo),u=get(next.accounts,d.me.id)
+    const issued=b.action==='read'?null:await change(next,u,b)
+    demo=next;r={team:view(next,u),rev:rev+1,issued}
+  }else{
+    r=await request(path,{...b,rev})
+    if(!r.team)throw Error('v12のWorkerが未設定です')
+    sessionStorage.bbs12=token
+  }
+  d=r.team;rev=r.rev
+  return r.issued
+}
+async function run(f){
+  if(busy)return
+  busy=true;document.body.classList.add('busy')
+  try{await f()}catch(e){toast(e.message==='Failed to fetch'?'通信できません。接続先を確認してください':e.message)}
+  finally{busy=false;document.body.classList.remove('busy')}
+}
+function logout(){
+  clearPhotos();delete sessionStorage.bbs12
+  token='';demo=d=null;tab='home';detail='';section='members';dialog.close();render()
+}
+function login(){
+  return `<main class="login"><div class="hero"><small>BBS　/　MATCH DAY</small><h1>試合管理</h1>招集・参加回答・得点</div>
+  <form id="login" class="card"><h2>ログイン</h2>${field('アカウントキー','token','','password','required autocomplete="current-password"')}
+  <button class="primary full">ログイン</button><details><summary>運営の初回設定</summary><label class="check"><input type="checkbox" name="setup">初回のみDBを初期化（既存データは保持）</label></details></form>
+  ${btn('demo','サンプルで試す →','full')}<p>デモの変更はこの画面を閉じると消えます。</p></main>`
+}
+const nameOf=i=>esc(get(d.members,i)?.name||'未登録')
+const past=g=>ended(g)
+const active=g=>!past(g)&&g.deadline>=day()
+const mine=g=>g.called.filter(i=>get(d.members,i)?.family===d.me.family)
+const pending=g=>active(g)&&mine(g).some(i=>!g.replies[i])
+const sorted=()=>[...d.games].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))
+function tag(g){
+  const label=!g.called.length?'試合候補':past(g)?'終了':pending(g)?'未回答':'試合'
+  return `<span class="tag t${label}">${label}</span>`
+}
+function gameRow(g){
+  const venue=get(d.places,g.place)
+  return btn('open:'+g.id,`<span class="cal">${date(g.date).slice(0,5)}<small>${date(g.date).slice(6)}</small></span>
+  <span class="grow">${tag(g)} <small>${esc(g.start)}–${esc(g.end)}</small><strong>${esc(g.name)}</strong>
+  <small>${esc(venue?.name||'会場未定')}${g.images.length||venue?.images.length?' ・ 画像あり':''}</small></span><span>›</span>`,'row match')
+}
+function home(){
+  const upcoming=sorted().filter(g=>!past(g)),todo=upcoming.filter(pending),next=upcoming.find(g=>g.called.length)
+  return `<div class="hero"><small>NEXT MATCH　 /　 次の試合</small>
+    ${next?`<h1>${esc(next.name)}</h1><b>${date(next.date)}　${esc(next.start)}–${esc(next.end)}</b>
+    <p>${icon('pin')}${esc(get(d.places,next.place)?.name||'会場未定')}</p>${btn('open:'+next.id,pending(next)?'参加を回答する →':'試合の詳細 →','lime')}`:'<h2>確定した予定はありません</h2>'}</div>
+    <div class="stats">${each([['未回答',todo],['試合',upcoming.filter(g=>g.called.length)],['試合候補',upcoming.filter(g=>!g.called.length)]],([k,a])=>btn('filter:'+k,`<b>${a.length}</b>${k}`))}</div>
+    <div class="line"><h2>${todo.length?'未回答の試合':'今後の予定'}</h2>${d.me.admin?btn('edit:games','＋ 試合','primary'):''}</div>
+    ${each(todo.length?todo:upcoming,gameRow)||empty('予定はまだありません')}${todo.length?btn('filter:予定','すべての予定を見る','full'):''}`
+}
+const tabs=(list,current,action)=>`<div class="tabs">${each(list,([k,v])=>btn(action+':'+k,v,current===k?'on':''))}</div>`
+function games(){
+  const a=sorted().filter(g=>filter==='過去'?past(g):!past(g)&&(filter==='予定'||(filter==='試合候補'?!g.called.length:filter==='未回答'?pending(g):g.called.length)))
+  if(filter==='過去')a.reverse()
+  let month=''
+  return `<div class="line"><h2>試合一覧</h2>${d.me.admin?btn('edit:games','＋ 試合','primary'):''}</div>
+  ${tabs(['予定','未回答','試合','試合候補','過去'].map(x=>[x,x]),filter,'filter')}
+  ${each(a,g=>{const m=g.date.slice(0,7),h=m!==month?'<h3>'+esc(m.replace('-','年'))+'月</h3>':'';month=m;return h+gameRow(g)})||empty('該当する試合はありません')}`
+}
+const pics=ids=>`<div class="pics">${each(ids,i=>btn('zoom:'+i,`<img data-src="${i}" alt="画像を拡大">`))}</div>`
+async function loadPics(){
+  for(const el of document.querySelectorAll('img[data-src]')){
+    const i=el.dataset.src
+    try{
+      if(!urls.has(i)&&!demo){
+        const t=token,blob=await request('/photo/'+i)
+        if(t!==token||!el.isConnected)continue
+        urls.set(i,URL.createObjectURL(blob))
+      }
+      if(urls.has(i))el.src=urls.get(i)
+    }catch{el.alt='再読込してください'}
+  }
+}
+function gameDetail(g){
+  const p=get(d.places,g.place),admin=d.me.admin
+  return `<div class="line">${btn('back','‹ 戻る')}${admin?btn('edit:games:'+g.id,'編集・招集','primary'):''}</div>
+  <div class="card">${tag(g)}<h2>${esc(g.name)}</h2><b>${yearOf(g.date)}年 ${date(g.date)}　${esc(g.start)}–${esc(g.end)}</b>
+  <p class="note">${esc(g.notes)}</p>${pics(g.images)}</div>
+  ${!g.called.length?empty('招集が確定するまで、全家族に候補として表示されます。'):`
+  <div class="card"><h2>参加回答　${g.called.filter(i=>g.replies[i]==='参加').length} / ${g.called.length} 人参加</h2>
+  <small>${active(g)?'回答期限 '+esc(g.deadline)+'（試合終了まで）':'回答締切済み'}</small>
+  ${each(g.called,i=>`<div class="person"><div class="line"><b>${nameOf(i)}</b><small>${esc(g.replies[i]||'未回答')}</small></div>
+  ${active(g)?tabs(['参加','保留','不参加'].map(x=>[x,x]),g.replies[i],'reply:'+i):''}</div>`)}</div>`}
+  <div class="card"><h2>${icon('pin')}${esc(p?.name||'会場未定')}</h2><p>${esc(p?.address)}</p>
+  ${p?.address?`<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}">地図を開く ↗</a>`:''}${pics(p?.images||[])}</div>
+  ${past(g)&&g.called.length?`<div class="line"><h2>得点履歴</h2>${admin?btn('goal:'+g.id,'＋ 得点','primary'):''}</div>${historyRows(d.scores.filter(s=>s.game===g.id))}`:''}
+  ${admin?btn('remove:'+g.id,'試合を削除','danger'):''}`
+}
+function historyRows(rows){
+  return each([...rows].reverse(),s=>`<div class="card"><div class="line"><b>${esc(s.name)}　${s.count}点</b>${s.voided?'取消済':d.me.admin?btn('void:'+s.id,'取消','danger'):''}</div>
+  ${esc(s.title)}<small>登録　${esc(s.by)} ・ ${s.at?new Date(s.at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'日時不明'}</small></div>`)||empty('得点はまだありません')
+}
+function scores(){
+  const years=[...new Set([yearOf(day()),...d.games.map(g=>yearOf(g.date))])].sort().reverse()
+  if(!years.includes(year))year=years[0]
+  const list=d.games.filter(g=>yearOf(g.date)===year),rows=d.scores.filter(s=>get(list,s.game)),totals=new Map()
+  rows.filter(s=>!s.voided).forEach(s=>totals.set(s.player,(totals.get(s.player)||0)+s.count))
+  return `<div class="line"><h2>年間得点</h2><select aria-label="集計年" id="year">${each(years,y=>`<option value="${y}" ${y===year?'selected':''}>${y}年</option>`)}</select></div>
+  <p>試合日基準 ・ 1〜12月 ・ ${d.me.admin?'チーム全体':'自分の家族'}</p>
+  ${each([...totals].sort((a,b)=>b[1]-a[1]),([i,n],j)=>`<div class="row"><b class="rank">${j+1}</b><b class="grow">${nameOf(i)}</b><strong>${n} 点</strong></div>`)}
+  ${d.me.admin?'<h3>得点を登録する試合</h3>'+ (each(list.filter(g=>past(g)&&g.called.length).sort((a,b)=>b.date.localeCompare(a.date)),g=>btn('goal:'+g.id,esc(g.date)+'　'+esc(g.name)+' ＋','row'))||empty('終了した試合がありません')):''}
+  <h3>登録履歴</h3>${historyRows(rows)}`
+}
+function members(){
+  const admin=d.me.admin
+  return `${tabs((admin?['members','families','accounts','places']:['members','families','accounts']).map(k=>[k,title[k]]),section,'section')}
+  <div class="line"><h2>${title[section]}　${d[section].length}</h2>${admin?btn('edit:'+section,'＋ 登録','primary'):''}</div>
+  ${each(d[section],x=>btn(admin?'edit:'+section+':'+x.id:'none',`<span class="grow"><b>${esc(x.name)}</b>
+  <small>${esc(section==='places'?x.address:section==='families'?d.members.filter(m=>m.family===x.id).map(m=>m.name).join('・'):
+    (get(d.families,x.family)?.name||'所属なし')+'　'+(section==='accounts'?(x.admin?'管理者':'一般'):(grade(x)>0?grade(x)+'年':'学年未設定')))}</small></span>${admin?'›':''}`,'row'))||empty('まだ登録されていません')}
+  ${admin?'<p>家族を作成し、選手とアカウントに同じ家族を指定します。会場もここで登録できます。</p>':''}`
+}
+function render(){
+  if(!d){app.innerHTML=login();return}
+  if(!d.me.admin && section==='places')section='members'
+  const g=get(d.games,detail)
+  if(!g)detail=''
+  app.innerHTML=`<header><b>${icon('pitch')} BBS</b>${demo?btn('switch',d.me.admin?'デモ ▸ 家族へ':'デモ ▸ 運営へ','lime'):''}
+  ${btn('user',esc(d.me.name),'username')}${btn('refresh',icon('sync')+'<span class="sr">再読込</span>')}</header>
+  <main>${g?gameDetail(g):({home,games,score:scores,members})[tab]()}</main>
+  <nav>${each([['home','ホーム'],['games','試合'],['score','得点'],['members','メンバー']],([k,v])=>btn('tab:'+k,icon(k)+v,tab===k?'selected':''))}</nav>`
+  loadPics()
+}
+function modal(heading,body){
+  dialog.innerHTML=`<div class="line"><h2>${heading}</h2>${btn('close','閉じる')}</div>${body}`
+  dialog.showModal();dialog.scrollTop=0
+}
+let images=[]
+function previews(){
+  $('#previews').innerHTML=each(images,(i,j)=>btn('detach:'+j,`<img data-src="${i}" alt="添付画像"> × 外す`))
+  loadPics()
+}
+async function compress(file){
+  if(file.size>25000000)throw Error('25MB以下の画像を選んでください')
+  const bmp=await createImageBitmap(file)
+  try{
+    const canvas=document.createElement('canvas')
+    for(let side=1800;side>=600;side-=200){
+      const ratio=Math.min(1,side/Math.max(bmp.width,bmp.height))
+      canvas.width=Math.round(bmp.width*ratio);canvas.height=Math.round(bmp.height*ratio)
+      const c=canvas.getContext('2d')
+      c.fillStyle='white';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(bmp,0,0,canvas.width,canvas.height)
+      const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.84))
+      if(blob&&blob.size<=450000)return blob
+    }
+    throw Error('圧縮できません。別の画像をお試しください')
+  }finally{bmp.close()}
+}
+function editor(kind,i){
+  const x=get(d[kind],i)||{}, edit=!!x.id
+  let body=field(title[kind]+'名','name',x.name,'text','maxlength="100" required')
+  if(['members','accounts'].includes(kind)){
+    body+=choose('家族グループ','family',d.families,x.family,'所属なし')
+    if(kind==='members')body+=field('小学校入学年（西暦）','year',x.year||yearOf(day()),'number','required min="1990" max="2100"')
+    else body+=`<label class="check"><input type="checkbox" name="admin" ${x.admin?'checked':''}>管理者権限</label><p>新規登録・家族変更・権限変更時にキーを発行します。</p>`+
+      (edit && i!==d.accounts[0].id?btn('issue:'+i,'ログインキーを再発行'):'')
+  }
+  if(kind==='places')body+=field('住所・地図検索用','address',x.address)
+  if(kind==='games'){
+    body+=field('試合日','date',x.date||day(),'date','required')+
+    '<div class="pair">'+field('開始','start',x.start||'09:00','time','required')+field('終了','end',x.end||'12:00','time','required')+'</div>'+
+    field('回答期限','deadline',x.deadline||x.date||day(),'date','required')+
+    choose('会場（メンバー → 会場で登録）','place',d.places,x.place,'未定')+
+    `<label>集合・対戦相手・持ち物など<textarea name="notes" rows="3" maxlength="3000">${esc(x.notes)}</textarea></label>
+    <h3>招集する選手</h3><p>選択なしで全家族に試合候補を公開。選択して保存すると招集が確定します。外した選手の回答は消えます。</p>
+    ${btn('all','全員選択・解除')}${each(d.members,m=>`<label class="check"><input type="checkbox" name="called" value="${m.id}" ${x.called?.includes(m.id)?'checked':''}>${esc(m.name)}　${grade(m)}年</label>`)}`
+  }
+  images=[...(x.images||[])]
+  if(['places','games'].includes(kind))body+='<label>画像（最大5枚）<input type="file" multiple accept="image/*" id="files"></label><div class="pics" id="previews"></div>'
+  modal(title[kind]+(edit?'の編集':'の登録'),`<form id="editor" data-kind="${kind}" data-id="${i||''}">${body}<button class="primary full">保存する</button></form>`)
+  if($('#previews'))previews()
+}
+function issued(t){
+  modal('ログインキー','<p>この画面でのみ表示されます。本人に個別に渡してください。</p><input readonly id="issued" value="'+esc(t)+'">'+btn('copy','コピー','primary full'))
+}
+async function save(b){
+  const t=await sync(b)
+  dialog.close();render()
+  if(t && b.id===d.me.id && !demo)sessionStorage.bbs12=token=t
+  if(t)issued(t)
+  else toast('保存しました')
+}
+document.addEventListener('change',e=>{
+  const el=e.target
+  if(el.id==='year'){year=el.value;render()}
+  if(el.name==='date'&&!el.form.dataset.id)el.form.elements.deadline.value=el.value
+  if(el.id==='files')run(async()=>{
+    const files=[...el.files];el.value=''
+    if(files.length+images.length>5)throw Error('画像は5枚までです')
+    for(const f of files){
+      const blob=await compress(f)
+      const i=demo?crypto.randomUUID():(await request('/photo',blob)).id
+      images.push(i);urls.set(i,URL.createObjectURL(blob));previews()
+    }
+  })
+})
+document.addEventListener('submit',e=>{
+  e.preventDefault()
+  run(async()=>{
+    const form=e.target,fd=new FormData(form),b=Object.fromEntries(fd)
+    if(form.id==='login'){
+      token=b.token.trim()
+      await sync({action:'read'},b.setup?'/setup':'/team');render()
+    }else if(form.id==='editor'){
+      const {kind,id}=form.dataset
+      if(kind==='games' && !confirm(fd.has('called')?'選択した選手の招集を確定しますか？':'全家族に試合候補として表示しますか？'))return
+      await save({...b,action:'save',kind,id,images,called:fd.getAll('called'),admin:fd.has('admin')})
+    }else if(form.id==='goal')await save({...b,action:'score',game:form.dataset.game})
+  })
+})
+dialog.oncancel=e=>{if(busy)e.preventDefault()}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-do]')
+  if(!el)return
+  const [a,i,v]=el.dataset.do.split(':')
+  run(async()=>{
+    switch(a){
+      case 'demo':return startDemo()
+      case 'switch':d=view(demo,demo.accounts[d.me.admin?1:0]);detail='';section='members';break
+      case 'user':return modal(esc(d.me.name),'<p>'+(d.me.admin?'管理者':'一般')+'</p>'+btn('logout','ログアウト','full'))
+      case 'logout':return logout()
+      case 'close':return dialog.close()
+      case 'copy':$('#issued').select();await navigator.clipboard.writeText($('#issued').value);return toast('コピーしました')
+      case 'refresh':await sync();clearUnused();toast('更新しました');break
+      case 'tab':tab=i;detail='';filter='予定';break
+      case 'filter':tab='games';filter=i;detail='';break
+      case 'section':section=i;break
+      case 'open':detail=i;break
+      case 'back':detail='';break
+      case 'edit':return editor(i,v)
+      case 'all':{
+        const boxes=[...dialog.querySelectorAll('[name=called]')],on=boxes.some(x=>!x.checked)
+        boxes.forEach(x=>x.checked=on);return
+      }
+      case 'detach':images.splice(Number(i),1);return previews()
+      case 'zoom':modal('画像','<img class="zoom" data-src="'+i+'" alt="会場・試合資料">');return loadPics()
+      case 'reply':return save({action:'reply',player:i,answer:v,game:detail})
+      case 'goal':{
+        const g=get(d.games,i)
+        return modal('得点を登録',`<form id="goal" data-game="${i}"><b>${esc(g.name)}</b>${choose('選手','player',g.called.map(j=>get(d.members,j)))}${field('追加する得点','count',1,'number','min="1" max="99" required')}<p>登録者　${esc(d.me.name)}</p><button class="primary full">得点を登録</button></form>`)
+      }
+      case 'issue':case 'remove':case 'void':
+        if(confirm(({issue:'以前のキーを無効にして再発行しますか？',remove:'試合と回答を削除しますか？',void:'この得点を取り消しますか？'})[a]))await save({action:a,id:i})
+        return
+      default:return
+    }
+    render();window.scrollTo(0,0)
+  })
+})
+function clearUnused(){if(!demo)clearPhotos()}
+render()
+if(token)run(async()=>{await sync();render()})

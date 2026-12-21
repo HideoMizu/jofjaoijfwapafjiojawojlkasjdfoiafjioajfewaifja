@@ -1,4 +1,4 @@
-import {apply,check,project,seed,today,uid,get,ranking,fy} from './public/core.js'
+import {TERMS_VERSION,apply,check,project,seed,today,uid,get,ranking,fy} from './public/core.js'
 const reply=(o,status=200,headers={})=>Response.json(o,{status,headers:{'Cache-Control':'no-store',...headers}})
 const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('')
 const cookie=v=>`__Host-bbs=${v}; Path=/; Max-Age=${v?2592000:0}; HttpOnly; Secure; SameSite=Strict`
@@ -89,7 +89,7 @@ export default {
     await stmt('INSERT OR IGNORE INTO club VALUES(1,1,?)',JSON.stringify(seed())).run()
    }
    if(login&&!(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='club'").first()))return reply({error:'家族名またはパスワードを確認してください'},401)
-   if(path==='/api/changes'){
+   if(path==='/api/changes'&&b.termsVersion===TERMS_VERSION){
     const current=await stmt('SELECT rev FROM club WHERE id=1 AND EXISTS(SELECT 1 FROM sessions WHERE token=? AND expires>?)',session,Date.now()).first()
     check(current,'ログインしてください',401)
     if(current.rev===b.rev)return reply({rev:current.rev})
@@ -131,6 +131,18 @@ export default {
     headers={'Set-Cookie':cookie(token)}
    }
    const admin=u.admin&&b.adminMode===true
+   if(path==='/api/accept'){
+    check(b.agree===true&&b.version===TERMS_VERSION,'規約が更新されました。再読み込みしてください')
+    if(u.terms?.version!==TERMS_VERSION){
+     u.terms={version:TERMS_VERSION,at:new Date().toISOString()}
+     check((await stmt('UPDATE club SET body=?,rev=rev+1 WHERE id=1 AND rev=?',JSON.stringify(d),row.rev).run()).meta.changes,'再度お試しください',409)
+     row.rev++
+    }
+   }
+   if(u.terms?.version!==TERMS_VERSION){
+    const view=login||path==='/api/read'||path==='/api/changes'
+    return reply({termsRequired:TERMS_VERSION},view?200:403,headers)
+   }
    if(photo){
     const i=path.split('/').pop()
     check(images(project(d,u,u.admin)).includes(i),'画像なし',404)

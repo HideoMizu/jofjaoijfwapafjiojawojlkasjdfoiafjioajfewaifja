@@ -1,4 +1,4 @@
-import {apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=141'
+import {TERMS_VERSION,apply,seed,project,today,uid,get,grade,age,count,pending,participants,total,fy,ranking} from './core.js?v=141'
 const offline=false
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),modal=$('dialog'),out=$('output')
@@ -12,7 +12,10 @@ const empty=s=>'<div class="empty">'+s+'</div>'
 const box=s=>'<section>'+s+'</section>'
 const label=(s,v)=>'<label>'+s+v+'</label>'
 const input=(n,s,v='',type='text',attrs='required')=>label(s,`<input type="${type}" name="${n}" value="${h(v)}" ${attrs}>`)
-const area=(n,s,v='')=>label(s,`<textarea name="${n}" rows="3" maxlength="1500">${h(v)}</textarea>`)
+const caution=s=>'<small class="caution">'+s+'</small>'
+const privacy=caution('フルネーム・自宅住所・連絡先・体調などは書かないでください。')
+const naming=caution('名字やフルネームは使わず、本人を特定しにくい愛称か下の名前だけにしてください。')
+const area=(n,s,v='')=>label(s,`<textarea name="${n}" rows="3" maxlength="1500">${h(v)}</textarea>`)+privacy
 const select=(n,s,list,v,first='選択してください')=>label(s,`<select name="${n}">${first?'<option value="">'+first+'</option>':''}${map(list,x=>`<option value="${h(x.id)}" ${v===x.id?'selected':''}>${h(x.name)}</option>`)}</select>`)
 const checkBox=(n,value,s,on=false)=>`<label class="check"><input type="checkbox" name="${n}" value="${h(value)}" ${on?'checked':''}>${s}</label>`
 const pair=(...a)=>'<div class="pair">'+a.join('')+'</div>'
@@ -52,6 +55,7 @@ async function api(path,body={}){
  const blob=body instanceof Blob
  const r=await fetch('/api/'+path,{method:'POST',headers:blob?{}:{'Content-Type':'application/json'},body:blob?body:JSON.stringify({...body,adminMode:admin,rev})})
  const x=await r.json()
+ if(x.termsRequired){requireTerms(x.termsRequired);throw Error('保護者の方が規約をご確認ください')}
  if(!r.ok){
   if(r.status===401){d=null;admin=false;modal.close();render()}
   if(r.status===409){modal.close();await read();render()}
@@ -113,6 +117,21 @@ async function save(body){
  }
  else toast('保存しました')
 }
+const termsText=()=>`<div class="rules">
+<small>制定日 2026年12月21日</small>
+<h3>1　利用目的</h3><p>ボンバーズアプリは、チームの招集・出欠確認、イベント運営、試合結果・得点の記録に使う無料の関係者専用アプリです。</p>
+<h3>2　登録できる情報</h3><p>選手名と家族名には、本人を特定しにくい愛称か下の名前だけを使ってください。名字、フルネーム、自宅住所、連絡先、正確な生年月日、健康情報は登録しないでください。画像やコメントにも同じ制限が適用されます。顔や名札は隠してください。</p>
+<h3>3　情報の取り扱い</h3><p>学年判定用の生年・区分、家族の紐付け、回答、会場・日時、画像、得点や記入者などを運営に必要な範囲で保存します。参加者名や予定は関係する家庭にも表示されます。招集回答のコメントは回答家庭と管理者が確認できます。天気の取得には会場の住所や位置・日程を外部サービスに送ります。</p>
+<p>情報を組み合わせると、お子さんや行動予定が分かる場合があります。万一漏えいしても影響が小さくなるよう、登録は必要最小限にしてください。画面や予定を無断で転載・転送しないでください。</p>
+<h3>4　アカウント管理</h3><p>ログイン情報は家庭内で管理し、共用端末ではログアウトしてください。端末の紛失や不正利用に気づいた場合は、すぐに管理者へ連絡してください。</p>
+<h3>5　免責</h3><p>運営者は、情報の正確性、継続的な利用、完全な安全性を保証しません。情報漏えい、不正アクセス、データの消失、システム障害等による損害について、運営者の責めに帰すべき事由がない場合は責任を負いません。法令上の責任を免除するものではありません。</p>
+<h3>6　変更・終了</h3><p>運営上の必要に応じてサービスを変更・終了することがあります。規約を改定した場合は再度同意をお願いします。</p>
+<h3>7　保護者の同意</h3><p>保護者が内容を確認して同意してください。同意した規約の版と日時を家族アカウントごとに記録します。</p></div>`
+const gate=()=>`<main class="consent"><h1>利用規約・免責事項</h1>${termsText()}${btn('accept','同意して利用する','wide red')}${btn('logout','同意せずログアウト','wide')}</main>`
+function requireTerms(version){
+ reset();d=null;admin=false;mode='terms'
+ root.innerHTML=version===TERMS_VERSION?gate():btn('reload','最新版を読み込む','wide red')
+}
 function login(){
  return `<main class="login">${btn('help','HELP','help')}${logo}<h1>ボンバーズアプリ</h1><p>${offline?'体験版 ・ 変更は再読込でリセット':'チーム専用ログイン ・ 共有DB'}</p>
  <form id="login">${input('family','家族名',offline?'FAMILY1':'','text','placeholder="名前だけでOK" autocomplete="username" required')}${input('pass','パスワード',offline?'A':'','password','autocomplete="current-password" required')}
@@ -165,7 +184,7 @@ function familyLabel(f){
 function header(){
  const profile=familyLabel(d.me)+(d.me.admin?'<span class="kids">('+(admin?'管理者':'利用者')+'画面)</span>':'')
  return `<header><div class="bar">${logo}${btn('profile',profile+' ▾','profile')}
- ${d.me.admin?btn(admin?'user':'admin',admin?'利用者画面へ':'管理者画面へ'):''}${btn('help','HELP','help')}${btn('refresh',icon('refresh')+'<span class="sr">更新</span>')}</div>
+ ${d.me.admin?btn(admin?'user':'admin',admin?'利用者画面へ':'管理者画面へ'):''}${btn('terms','規約')}${btn('help','HELP','help')}${btn('refresh',icon('refresh')+'<span class="sr">更新</span>')}</div>
  ${admin?`<div class="menu">${map([['call','新規招集'],['list','選手一覧'],['rank','ランク']],([a,s])=>btn(a,icon(a)+s))}</div>`:''}</header>`
 }
 const finished=e=>e.finished||e.date<today()
@@ -238,8 +257,9 @@ function eventTable(list){
  })||empty('イベントなし'))
 }
 function render(){
+ if(!d&&mode==='terms')return
  if(!d){root.innerHTML=login();return}
- if(mode==='choose'){root.innerHTML=`<main class="login">${logo}<h1>${h(d.me.name)}</h1><p>利用する画面を選んでください</p>${btn('admin','管理者','wide red')}${btn('user','利用者','wide')}${btn('logout','ログアウト','wide')}${btn('help','HELP')}</main>`;return}
+ if(mode==='choose'){root.innerHTML=`<main class="login">${logo}<h1>${h(d.me.name)}</h1><p>利用する画面を選んでください</p>${btn('admin','管理者','wide red')}${btn('user','利用者','wide')}${btn('logout','ログアウト','wide')}${btn('terms','規約')}${btn('help','HELP')}</main>`;return}
  const list=openCalls().sort((a,b)=>a.deadline.localeCompare(b.deadline))
  const events=[...d.events].sort((a,b)=>(a.date+a.meet).localeCompare(b.date+b.meet))
  root.innerHTML=header()+'<main>'+alerts()+
@@ -268,6 +288,10 @@ function venue(p){
  return (p.info?note(p.info):'')+address(p)+pictures(p.images)+(p.source?'<a target="_blank" rel="noopener" href="'+h(p.source)+'">大田区 ・ '+h(p.official)+' ↗</a>':'')
 }
 const foot=s=>'<div class="foot">'+s+'</div>'
+function replyNote(c,i,date,can){
+ const value=c.comments?.[i]?.[date]||''
+ return can?`<input class="replyNote" name="note_${h(i)}_${date}" aria-label="${person(i)} ${date} コメント（20文字以内）" placeholder="コメント（任意・20文字以内）" value="${h(value)}">`:note(value)
+}
 function callDetail(c){
  const slots=candidates(c),max=Math.max(...slots.map(s=>s.n))
  const can=!c.cancelled&&!c.event&&c.deadline>=today()
@@ -275,12 +299,12 @@ function callDetail(c){
  const info=s=>'<span class="slotTime">'+dt(s.date)+small(s.start+'〜'+s.end)+'</span><strong class="'+(s.n>=c.need?'ok':'warn')+'">'+(!c.need?s.n+'人OK':s.n>=c.need?'OK':'あと'+(c.need-s.n)+'人')+'</strong>'
  if(admin){
   body+=map(slots,x=>'<details class="votes '+(x.n===max&&x.n?'best':'')+'"><summary>'+info(x)+(c.need?'<b>'+x.n+'人 ○</b>':'')+(x.n===max&&x.n?'第一候補':'')+' ⌄</summary>'+
-   map(['○','△','×','未回答'],a=>'<div class="response"><b>'+(a==='△'?'▲':a)+'</b>'+roster(c.players.filter(i=>(c.answers[i]?.[x.date]||'未回答')===a))+'</div>')+'</details>')
+   map(['○','△','×','未回答'],a=>'<div class="response"><b>'+(a==='△'?'▲':a)+'</b>'+(map(c.players.filter(i=>(c.answers[i]?.[x.date]||'未回答')===a),i=>'<span class="chip">'+person(i)+(c.comments?.[i]?.[x.date]?'　'+h(c.comments[i][x.date]):'')+'</span>')||'なし')+'</div>')+'</details>')
   if(!c.event&&!c.cancelled)body+=foot((todo(c).length?btn('copy:'+c.id,'未回答者メッセージ作成'):'')+btn('stop:'+c.id,'招集取り消し','danger')+btn('call:'+c.id,'招集情報変更')+btn('event:'+c.id,'イベント設定','red'))
  }else{
   const rows=map(c.players,i=>'<h3>'+person(i)+'</h3>'+map(slots,x=>'<div class="vote">'+info(x)+
-   (can?'<div class="radios">'+map(['○','△','×'],a=>`<label><input type="radio" aria-label="${person(i)} ${x.date} ${a}" required name="${i}_${x.date}" value="${a}" ${c.answers[i]?.[x.date]===a?'checked':''}><span>${a==='△'?'▲':a}</span></label>`)+'</div>':h(c.answers[i]?.[x.date]||'未回答'))+'</div>'))
-  body+=can?`<form data-kind="answer" data-id="${c.id}" data-child="${c.players[0]}">${rows}${foot(btn('saveForm','回答を保存','red'))}</form>`:rows+small('受付終了 ・ 変更はLINEでご連絡ください')
+   (can?'<div class="radios">'+map(['○','△','×'],a=>`<label><input type="radio" aria-label="${person(i)} ${x.date} ${a}" required name="${i}_${x.date}" value="${a}" ${c.answers[i]?.[x.date]===a?'checked':''}><span>${a==='△'?'▲':a}</span></label>`)+'</div>':h(c.answers[i]?.[x.date]||'未回答'))+'</div>'+replyNote(c,i,x.date,can)))
+  body+=can?`<form data-kind="answer" data-id="${c.id}" data-child="${c.players[0]}">${rows}${privacy}${foot(btn('saveForm','回答を保存','red'))}</form>`:rows+small('受付終了 ・ 変更はLINEでご連絡ください')
  }
  return body
 }
@@ -349,7 +373,7 @@ function callEdit(id){
 }
 function photoInput(x){
  attachments=[...(x.images||[])]
- return label('画像資料（5枚まで）','<input type="file" accept="image/*" multiple id="files">')+'<div id="previews"></div>'
+ return label('画像資料（5枚まで）','<input type="file" accept="image/*" multiple id="files">')+caution('顔や名札、名簿、連絡先が写っていないか確認してください。会場案内や対戦表は個人情報を隠してから添付してください。')+'<div id="previews"></div>'
 }
 function previews(){
  $('#previews').innerHTML=map(attachments,(i,k)=>btn('detach:'+k,'<img src="'+src(i)+'" alt="添付">'+erase))
@@ -391,7 +415,7 @@ function eventEdit(cid,id){
  $('#automatic').innerHTML=roster(id?participants(e):c.players.filter(i=>c.answers[i]?.[s.date]==='○'))
 }
 const notices=t=>[t.one,t.two].filter(Boolean).join('\n')
-const noticeField=t=>label('注意事項','<textarea name="one" rows="5" maxlength="10000">'+h(notices(t))+'</textarea>')
+const noticeField=t=>label('注意事項','<textarea name="one" rows="5" maxlength="10000">'+h(notices(t))+'</textarea>')+privacy
 const kindLabels={notice:'試合注意',opponent:'対戦相手',uniform:'ユニフォーム'}
 function directory(type,id,kind='notice'){
  const loc=type==='place',data=loc?d.places:byKind(kind),x=get(data,id)||{}
@@ -407,9 +431,9 @@ function directory(type,id,kind='notice'){
 }
 function memberEdit(id){
  const m=get(d.members,id)||{}
- show('選手登録',form('member',id,input('name','ニックネーム',m.name)+select('birth','生年・区分',Array.from({length:18},(_,j)=>Number(today().slice(0,4))-j).flatMap(y=>[{id:y+'-01',name:y+'年 1〜3月'},{id:y+'-04',name:y+'年 4〜12月'}]),m.birth?m.birth.slice(0,4)+(m.birth.slice(5)<'04'?'-01':'-04'):'')+
+ show('選手登録',form('member',id,input('name','ニックネーム',m.name)+naming+select('birth','生年・区分',Array.from({length:18},(_,j)=>Number(today().slice(0,4))-j).flatMap(y=>[{id:y+'-01',name:y+'年 1〜3月'},{id:y+'-04',name:y+'年 4〜12月'}]),m.birth?m.birth.slice(0,4)+(m.birth.slice(5)<'04'?'-01':'-04'):'')+
  select('family','家族（兄弟は同じ家族を選択）',d.families.map(x=>({id:x.id,name:x.name})),m.family)+
- btn('family','家族グループの作成・名字の変更','wide')+select('status','在籍区分',['在籍','退団','卒団'].map(id=>({id,name:id})),m.status||'在籍','')))
+ btn('family','家族グループの作成・家族名の変更','wide')+select('status','在籍区分',['在籍','退団','卒団'].map(id=>({id,name:id})),m.status||'在籍','')))
 }
 const scoreName=i=>i==='own'?'相手オウンゴール':i==='against'?'対戦相手':person(i)
 const scoreLine=s=>map(Object.entries(s).filter(([,n])=>n),([i,n])=>scoreName(i)+' '+n+'点　')||'0 − 0'
@@ -511,6 +535,13 @@ async function click(action,el){
  const [a,i,v]=action.split(':')
  const c=get(d?.calls||[],i),e=get(d?.events||[],i)
  switch(a){
+  case 'reload':return location.reload()
+  case 'terms':return show('利用規約・免責事項',termsText())
+  case 'accept':{
+   const r=await api('accept',{version:TERMS_VERSION,agree:true})
+   d=r.team;rev=r.rev;mode=d.me.admin?'choose':'family'
+   reset();render();return
+  }
   case 'help':return help()
   case 'forget':{
    storage.put('names19','')
@@ -531,7 +562,7 @@ async function click(action,el){
   case 'logout':
    Object.values(cache).forEach(x=>URL.revokeObjectURL(x));cache={}
    if(!demo)await api('logout')
-   storage.put('demo','');storage.put('mode','');reset();d=null;admin=false;render();return
+   storage.put('demo','');storage.put('mode','');reset();d=null;admin=false;mode=null;render();return
   case 'refresh':await read();chosen='';render();return toast('更新しました')
   case 'pick':case 'focus':return toggle(i,v,a==='focus')
   case 'venueWeather':{
@@ -551,8 +582,8 @@ async function click(action,el){
   case 'issue':
    if(await ask((i===d.me.id?'この端末もログアウトします。発行後に必ずコピーしてください。':'')+get(d.families,i).name+' のパスワードを発行しますか？ 以前のパスワードとログインは無効になります。'))return save({action:'issue',id:i})
    return
-  case 'family':return show('家族グループ',form('family','',input('name','家族名（ログインに使用）')+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>名字の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name),'wide')))
-  case 'rename':return show('名字の変更',form('rename',i,input('name','名字・表示名',get(d.families,i).name)))
+  case 'family':return show('家族グループ',form('family','',input('name','家族名（ログインに使用）')+naming+checkBox('manager','1','管理権限を付与する'),'家族を作成')+'<h2>家族名の変更</h2>'+map(d.families,x=>btn('rename:'+x.id,h(x.name),'wide')))
+  case 'rename':return show('家族名の変更',form('rename',i,input('name','家族名（ログインに使用）',get(d.families,i).name)+naming))
   case 'place':return directory(a,i)
   case 'template':return i?directory(a,v,i):show('テンプレ',map(Object.entries(kindLabels),([key,title])=>btn('template:'+key,title+' ›','wide')))
   case 'list':{
@@ -573,7 +604,7 @@ async function click(action,el){
   case 'copy':{
    const names=todo(c).map(playerName).join('、')
    const message=['【'+c.name+'】出欠確認',c.slots.map(s=>dt(s.date)+' '+s.start+'〜'+s.end).join('、'),'回答期限：'+dt(c.deadline),'未回答：'+names+' さん',rest(c.deadline)<0?'期限を過ぎたので、出欠をLINEでお知らせください。':'お手数ですが、ボンバーズアプリから出欠の回答をお願いします。'].join('\n')
-   return show('未回答者メッセージ作成','<textarea id="copyText" aria-label="メッセージ" rows="9">'+h(message)+'</textarea>'+small('編集できます。OKでコピーします。送信はしません。')+btn('sendCopy','OK','wide red'))
+   return show('未回答者メッセージ作成','<textarea id="copyText" aria-label="メッセージ" rows="9">'+h(message)+'</textarea>'+privacy+small('編集できます。OKでコピーします。送信はしません。')+btn('sendCopy','OK','wide red'))
   }
   case 'sendCopy':{
    const field=$('#copyText')
@@ -609,6 +640,7 @@ document.addEventListener('click',e=>{
  if(x){e.preventDefault();return task(()=>click(x.dataset.action,x))}
 })
 document.addEventListener('input',e=>{
+ if(e.target.name?.startsWith('note_'))e.target.setCustomValidity([...e.target.value].length>20?'コメントは20文字以内で入力してください':'')
  if(e.target.closest('.counter'))sum()
  if(e.target.name==='kick')e.target.closest('.match').querySelector('[name=finish]').value=finishTime(e.target.value)
 })
@@ -693,7 +725,9 @@ async function processForm(f){
   if(action==='answer'){
    b.answers={}
    const c=get(d.calls,id)
-   for(const i of [f.dataset.child])b.answers[i]=Object.fromEntries(c.slots.map(s=>[s.date,fields[i+'_'+s.date]]))
+   const i=f.dataset.child
+   b.answers[i]=Object.fromEntries(c.slots.map(s=>[s.date,fields[i+'_'+s.date]]))
+   b.comments={[i]:Object.fromEntries(c.slots.map(s=>[s.date,fields['note_'+i+'_'+s.date]]))}
   }
   if(action==='event'||action==='place')b.images=attachments
   if(action==='event'){
@@ -725,20 +759,23 @@ async function syncInvites(){
  checking=true
  const current=d,from=rev
  try{
-  const res=await fetch('/api/changes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:from}),signal:AbortSignal.timeout(4500)})
+  const res=await fetch('/api/changes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:from,termsVersion:TERMS_VERSION}),signal:AbortSignal.timeout(4500)})
   const x=await res.json()
   if(current!==d||rev!==from||busy||admin||modal.open)return
   if(res.status===401){d=null;chosen='';render();return}
-  if(!res.ok||!x.team)return
+  if(x.termsRequired)return requireTerms(x.termsRequired)
+  if(!res.ok||!x.team||document.activeElement?.classList.contains('replyNote'))return
   const changed=d.calls.find(c=>chosen.startsWith('c:'+c.id+'_'))
   const next=changed&&get(x.team.calls,changed.id)
   const keep=next&&next.place===changed.place&&JSON.stringify(next.slots)===JSON.stringify(changed.slots)
   const draft=keep?all('.opened input[type=radio]:checked').filter(el=>!el.defaultChecked).map(el=>[el.name,el.value]):[]
+  const notes=new Map(keep?all('.opened .replyNote').filter(el=>el.value!==el.defaultValue).map(el=>[el.name,el.value]):[])
   const historyOpen=$('.history')?.open
   d=x.team;rev=x.rev;d.weather=current.weather
   if(chosen&&!$('#r'+chosen.slice(2)))chosen=''
   render()
   if(historyOpen){$('.history').open=true;loadPast()}
+  for(const el of all('.opened .replyNote'))if(notes.has(el.name)){el.value=notes.get(el.name);el.dispatchEvent(new Event('input',{bubbles:true}))}
   for(const el of all('.opened input[type=radio]'))if(draft.some(([n,v])=>el.name===n&&el.value===v))el.checked=true
  }catch{}finally{checking=false}
 }

@@ -1,3 +1,4 @@
+export const TERMS_VERSION='2026-12-21'
 // Pure team operations shared by the Worker and the standalone demo.
 export const today=(offset=0)=>new Date(Date.now()+32400000+86400000*offset).toISOString().slice(0,10)
 export const fy=s=>+s.slice(0,4)-(s.slice(5,7)<'04'?1:0)
@@ -81,6 +82,7 @@ export function project(d,u,admin){
  const mine=i=>get(d.members,i)?.family===u.id
  const calls=d.calls.filter(c=>!c.event&&!c.cancelled&&c.players.some(mine)).map(c=>({...c,
    players:c.players.filter(mine),counts:Object.fromEntries(c.slots.map(s=>[s.date,count(c,s.date)])),
+   comments:Object.fromEntries(Object.entries(c.comments||{}).filter(([i])=>mine(i))),
    answers:Object.fromEntries(Object.entries(c.answers).filter(([i])=>mine(i)))}))
  const events=d.events.filter(e=>[...e.players,...e.extra,...(e.invitees||[])].some(mine)).map(e=>({...e,
    invitees:undefined,extra:e.extra.filter(i=>mine(i)||e.replies[i]==='参加'),
@@ -102,12 +104,17 @@ export function apply(d,u,b){
   check(b.answers&&Object.keys(b.answers).length,'回答を選んでください')
   for(const [i,a] of Object.entries(b.answers)){
    check(mine(i)&&c.players.includes(i),'対象外の選手です',403)
-   const ans={}
+   const ans={},notes={}
    for(const s of c.slots){
     check(['○','△','×'].includes(a[s.date]),'全日程に回答してください')
     ans[s.date]=a[s.date]
+    const value=(b.comments?.[i]??c.comments?.[i])?.[s.date]??''
+    check(typeof value==='string'&&[...value].length<=20&&!/[\r\n]/.test(value),'コメントは20文字以内で入力してください')
+    if(value.trim())notes[s.date]=value.trim()
    }
    c.answers[i]=ans
+   c.comments??={}
+   c.comments[i]=notes
   }
   return
  }
@@ -170,13 +177,14 @@ export function apply(d,u,b){
   check(b.slots.length&&b.slots.every(range)&&unique(b.slots.map(s=>s.date)).length===b.slots.length,'候補日は重複なく、集合・解散を正しく指定してください')
   const slots=b.slots.map(({date,start,end})=>({date,start,end})).sort((a,b)=>a.date.localeCompare(b.date))
   check(b.deadline<=slots[0].date,'回答期限は最初の候補日までに設定してください')
-  const answers={}
+  const answers={},comments={}
   if(c&&c.place===b.place)for(const i of players)for(const s of slots){
    if(c.answers[i]?.[s.date]&&c.slots.some(t=>t.date===s.date&&t.start===s.start&&t.end===s.end)){
     answers[i]??={};answers[i][s.date]=c.answers[i][s.date]
+    if(c.comments?.[i]?.[s.date]){comments[i]??={};comments[i][s.date]=c.comments[i][s.date]}
    }
   }
-  return put(d.calls,{name:str(b.name),place:b.place,deadline:b.deadline,need:b.need,players,slots,answers})
+  return put(d.calls,{name:str(b.name),place:b.place,deadline:b.deadline,need:b.need,players,slots,answers,comments})
  }
  if(action==='stop'){
   check(c&&!c.event);c.cancelled=true;return

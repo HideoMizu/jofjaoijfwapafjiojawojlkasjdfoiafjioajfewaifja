@@ -11,7 +11,7 @@ const env={FAMILY1_KEY:crypto.randomUUID(),DB:{
   batch(stmts){return stmts.map(s=>s.run())}
 }}
 import {readFileSync} from 'node:fs'
-import {apply,seed,project,grade,fy,today,participants,ranking,total} from './public/core.js'
+import {TERMS_VERSION,apply,seed,project,grade,fy,today,participants,ranking,total} from './public/core.js'
 sql.exec(readFileSync('schema.sql','utf8'))
 env.FAMILY2_KEY=crypto.randomUUID()
 let weatherCalls=0
@@ -25,11 +25,22 @@ async function api(path,b={},status=200){
  if(response.ok&&path.startsWith('image/'))return new Uint8Array(await response.arrayBuffer())
  const r=await response.json()
  assert.equal(response.status,status,path+' '+JSON.stringify(r.error))
+ if(r.termsRequired&&path==='login'&&!b.testGate)return api('accept',{version:r.termsRequired,agree:true})
  if(r.team){team=r.team;rev=r.rev}
  return r
 }
 await api('login',{family:'FAMILY1',pass:'A'},401)
-await api('login',{family:'FAMILY1',pass:env.FAMILY1_KEY})
+const gate=await api('login',{family:'FAMILY1',pass:env.FAMILY1_KEY,testGate:true})
+assert.deepEqual(gate,{termsRequired:TERMS_VERSION})
+assert.deepEqual(await api('read'),gate)
+await api('upload',new Uint8Array([255,216,255]),403)
+await api('image/test',{},403)
+await api('update',{},403)
+await api('accept',{agree:true,version:'old'},400)
+await api('accept',{agree:false,version:TERMS_VERSION},400)
+await api('accept',{agree:true,version:TERMS_VERSION})
+assert((await api('read')).team)
+assert(!team.families[0].terms)
 assert.equal(team.members.length,19)
 const admin=auth
 const img=new Uint8Array([255,216,255,2])
@@ -41,7 +52,9 @@ const call={action:'call',name:'親善試合',place,players:['p0','p1'],need:8,d
 await api('update',{...call,need:21},400)
 await api('update',{...call,need:0})
 const id=team.calls[0].id
-await api('update',{action:'answer',id,answers:{p0:{[today()]:'○',[today(1)]:'×'},p1:{[today()]:'△',[today(1)]:'○'}}})
+const answer={action:'answer',id,answers:{p0:{[today()]:'○',[today(1)]:'×'}}}
+await api('update',{...answer,comments:{p0:{[today()]:'あ'.repeat(21)}}},400)
+await api('update',{action:'answer',id,comments:{p0:{[today()]:'あ'.repeat(20),[today(1)]:'後日確認'}},answers:{p0:{[today()]:'○',[today(1)]:'×'},p1:{[today()]:'△',[today(1)]:'○'}}})
 await api('update',{action:'answer',id,answers:{p1:{[today()]:'×',[today(1)]:'○'}}})
 assert.equal(team.calls[0].answers.p0[today()],'○')
 assert.equal(team.calls[0].answers.p1[today()],'×')
@@ -49,6 +62,10 @@ await api('update',{...call,id,rev:1},409)
 await api('update',{...call,id,slots:[slots[0],{...slots[1],start:'11:30'}]})
 assert.equal(team.calls[0].answers.p0[today()],'○')
 assert(!team.calls[0].answers.p0[today(1)])
+assert.deepEqual(team.calls[0].comments.p0,{[today()]:'あ'.repeat(20)})
+const checkTeam=structuredClone(team)
+checkTeam.calls[0].players.push('p2')
+assert.deepEqual(project(checkTeam,checkTeam.families[1],false).calls[0].comments,{})
 await api('login',{family:'FAMILY2',pass:env.FAMILY2_KEY})
 const family=auth
 assert.equal(team.calls.length,0)
@@ -89,7 +106,7 @@ assert.equal(total(team.events[0].matches[0].score),4)
 assert.deepEqual(team.rank,[['p0',2],['p2',1]])
 assert.equal(team.events[0].matches[0].history[1].before.p0,0)
 auth=family
-assert.equal((await api('changes')).team,undefined)
+assert.equal((await api('changes',{termsVersion:TERMS_VERSION})).team,undefined)
 const delta=await api('changes',{rev:0,adminMode:false})
 assert(delta.team.events[0].matches[0].recorded.by)
 assert(!delta.team.events[0].matches[0].history)
@@ -125,6 +142,7 @@ fixture.members.forEach((m,j)=>{
  m.name=roster.names[j]
  if(j!==1)fixture.families.find(f=>f.id===m.family).name=m.name+'FAMILY'
 })
+fixture.families[0].terms={version:TERMS_VERSION,at:new Date().toISOString()}
 fixture.rosterLoaded=true
 sql.prepare('UPDATE club SET body=?').run(JSON.stringify(fixture))
 await api('read')

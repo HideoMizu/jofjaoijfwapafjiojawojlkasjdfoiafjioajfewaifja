@@ -44,6 +44,13 @@ for(const a of ['call','member','list','template','template:notice','template:op
  assert(modal.innerHTML.includes('HELP'),a)
  modal.close()
 }
+assert(root.innerHTML.includes('data-action="terms"'))
+await click('terms')
+assert(modal.innerHTML.includes('情報漏えい'))
+for(const a of ['family','rename:FAMILY1','member','place','event:jan','template:notice']){
+ await click(a)
+ assert(modal.innerHTML.includes('class="caution"'),a)
+}
 await click('list')
 assert(modal.innerHTML.includes('(選手01Family)')&&modal.innerHTML.includes('gradeGroup'))
 assert(modal.innerHTML.indexOf('member:p1"')<modal.innerHTML.indexOf('member:p0"'))
@@ -71,6 +78,7 @@ await click('user')
 assert(root.innerHTML.includes('(利用者画面)')&&root.innerHTML.includes('招集なし'))
 assert(!root.innerHTML.includes('v14.')&&!root.innerHTML.includes('確定・取消済みの招集'))
 const jan=get(d.calls,'jan')
+assert(content('c','jan_p0').includes('20文字以内'))
 jan.players.push('p1')
 render()
 assert(root.innerHTML.includes('pick:c:jan_p0')&&root.innerHTML.includes('pick:c:jan_p1'))
@@ -105,6 +113,10 @@ await click('logout')
 credentials.family='FAMILY3'
 await listeners.keydown({key:'Enter',target:{form:loginForm},preventDefault(){}})
 assert(root.innerHTML.includes('利用する画面を選んでください'))
+requireTerms(TERMS_VERSION)
+assert(root.innerHTML.includes('同意して利用する')&&!root.innerHTML.includes('選手01'))
+await press('logout')
+assert(root.innerHTML.includes('data-action="login"'))
 console.log('Login click and Enter handlers, both demo shortcuts and HTML generation passed')
 `
 await new Function('assert','listeners','return (async()=>{'+code+exercise+'})()')(assert,listeners)

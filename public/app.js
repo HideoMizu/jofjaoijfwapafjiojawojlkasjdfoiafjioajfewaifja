@@ -256,9 +256,93 @@ function eventTable(list){
   return drawer('e',e.id,'<span>'+dt(e.date)+small(e.meet?shortTime(e.meet)+'–'+shortTime(e.end):'時刻未定')+'</span><b>'+h(e.name)+small(place(e.place))+'</b><em>'+(e.cancelled?'取消':live?weather(e):e.matches.length?e.matches.length+'試合':'結果待ち')+'</em>',requests)
  })||empty('イベントなし'))
 }
+let pushLink=offline?'':new URLSearchParams(location.search).get('open')||''
+let pushOwner='',pushReady
+const installed=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches
+const supportsPush=()=>('serviceWorker' in navigator)&&'PushManager' in window&&'Notification' in window
+const pushHint=()=>storage.get('push:'+d.me.id)
+const setHint=v=>storage.put('push:'+d.me.id,v)
+function pushMenu(auto=false){
+ const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+ let body='<p>新規・追加招集、未回答の期限前日、イベントの確定・集合日時変更・中止をお知らせします。</p>'+
+  small('名前や会場は通知に表示しません。この端末の通知先を配信のために保存します。ログアウトすると配信が止まります。')
+ if(iphone&&!installed())body+='<p>Safariの共有から「ホーム画面に追加」を選び、ホーム画面のBアイコンから開いてください。</p>'
+ else if(!supportsPush())body+='<p>この環境では通知を利用できません。iPhoneはiOS 16.4以降でホーム画面から開いてください。</p>'
+ else if(Notification.permission==='denied')body+='<p>通知はオフです。端末の「設定」→「通知」→「ボンバーズアプリ」で通知を許可してから、もう一度設定してください。</p>'
+ else if(pushHint()==='on'&&Notification.permission==='granted')body+=btn('pushTest','テスト通知を送る','wide red')+btn('pushOff','この端末の通知を停止','wide')
+ else body+=btn('pushOn','通知を受け取る','wide red')+(auto?btn('close','あとで','wide'):'')
+ show(auto?'招集を見逃さないために':'通知設定',body)
+}
+async function pushRegistration(){
+ await navigator.serviceWorker.register('/sw.js',{scope:'/'})
+ return navigator.serviceWorker.ready
+}
+async function enablePush(){
+ const permission=await Notification.requestPermission()
+ if(permission!=='granted'){setHint('later');return pushMenu()}
+ const reg=await pushReady||await pushRegistration()
+ const {publicKey}=await api('push',{op:'key'})
+ const bytes=Uint8Array.from(atob(publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+ let sub=await reg.pushManager.getSubscription()
+ if(sub&&String(new Uint8Array(sub.options.applicationServerKey))!==String(bytes)){await sub.unsubscribe();sub=null}
+ sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+ await api('push',{op:'subscribe',subscription:sub.toJSON()})
+ setHint('on');pushMenu();toast('この端末の通知をオンにしました')
+}
+async function pushButton(a){
+ if(a==='pushMenu')return pushMenu()
+ if(a==='pushOn')return enablePush()
+ if(a==='pushOff'){
+  await api('push',{op:'off'});setHint('off')
+  const sub=await (await pushRegistration()).pushManager.getSubscription()
+  await sub?.unsubscribe()
+  pushMenu();return toast('通知を停止しました')
+ }
+ const sub=await (await pushRegistration()).pushManager.getSubscription()
+ if(!sub){setHint('later');return pushMenu()}
+ await api('push',{op:'test',subscription:sub.toJSON()})
+ toast('テスト通知を送信しました')
+}
+function pushStart(){
+ if(demo||!d)return
+ if(pushLink&&mode!=='choose'){
+  const key=pushLink;pushLink=''
+  if(location.search.includes('open='))history.replaceState(null,'','/')
+  if(/^[ce]:[a-z0-9-]{1,64}$/i.test(key)){
+   let [k,id]=key.split(':')
+   const c=k==='c'&&get(d.calls,id)
+   if(c&&!admin)id+='_'+(c.players.find(i=>pending(c,i))||c.players[0])
+   if($('#r'+id)||k==='e'&&get(d.events,id))toggle(k,id,true)
+   else toast('このお知らせの対象は現在表示できません')
+  }
+ }
+ if(pushOwner===d.me.id)return
+ pushOwner=d.me.id
+ if(!supportsPush())return
+ const owner=pushOwner
+ pushReady=pushRegistration().catch(()=>{pushReady=null;return null})
+ if(pushHint()==='on'&&Notification.permission==='granted'){
+  pushReady.then(async reg=>{
+   const sub=await reg?.pushManager.getSubscription()
+   if(owner!==d?.me.id||pushHint()!=='on')return
+   if(!sub)throw Error()
+   await api('push',{op:'subscribe',subscription:sub.toJSON()})
+  }).catch(()=>{if(owner===d?.me.id){setHint('');toast('通知設定から再登録してください')}})
+ }else if(installed()&&!['later','off'].includes(pushHint())&&Notification.permission!=='denied'){
+  setHint('later');pushMenu(true)
+ }
+}
+if(!offline&&navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{
+ if(!e.data?.openPush)return
+ pushLink=e.data.openPush
+ if(!d||busy||modal.open){if(d)toast('入力後に更新するとお知らせを開けます');return}
+ task(async()=>{await read();render()})
+})
+
 function render(){
  if(!d&&mode==='terms')return
  if(!d){root.innerHTML=login();return}
+ if(!demo)queueMicrotask(pushStart)
  if(mode==='choose'){root.innerHTML=`<main class="login">${logo}<h1>${h(d.me.name)}</h1><p>利用する画面を選んでください</p>${btn('admin','管理者','wide red')}${btn('user','利用者','wide')}${btn('logout','ログアウト','wide')}${btn('terms','規約')}${btn('help','HELP')}</main>`;return}
  const list=openCalls().sort((a,b)=>a.deadline.localeCompare(b.deadline))
  const events=[...d.events].sort((a,b)=>(a.date+a.meet).localeCompare(b.date+b.meet))
@@ -558,10 +642,11 @@ async function click(action,el){
   case 'demo':return enter('FAMILY1','A',true)
   case 'admin':return switchMode(true)
   case 'user':return switchMode(false)
-  case 'profile':return show(h(d.me.name),note((admin?'管理者':'利用者'))+btn('logout','ログアウト','wide'))
+  case 'pushMenu':case 'pushOn':case 'pushOff':case 'pushTest':return pushButton(a)
+  case 'profile':return show(h(d.me.name),note((admin?'管理者':'利用者'))+(demo?'':btn('pushMenu','通知設定','wide'))+btn('logout','ログアウト','wide'))
   case 'logout':
    Object.values(cache).forEach(x=>URL.revokeObjectURL(x));cache={}
-   if(!demo)await api('logout')
+   if(!demo){await api('logout');pushOwner='';pushLink='';if(d&&pushHint()==='on')setHint('')}
    storage.put('demo','');storage.put('mode','');reset();d=null;admin=false;mode=null;render();return
   case 'refresh':await read();chosen='';render();return toast('更新しました')
   case 'pick':case 'focus':return toggle(i,v,a==='focus')

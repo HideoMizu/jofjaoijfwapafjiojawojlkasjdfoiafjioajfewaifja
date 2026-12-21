@@ -45,7 +45,8 @@ async function locate(p){
 }
 const images=d=>[...d.events,...d.places].flatMap(x=>x.images)
 export default {
- async fetch(req,env){
+ async scheduled(controller,env){await pushClock(env.DB)},
+ async fetch(req,env,ctx){
   const url=new URL(req.url),path=url.pathname
   if(!path.startsWith('/api/'))return env.ASSETS.fetch(req)
   try{
@@ -143,6 +144,7 @@ export default {
     const view=login||path==='/api/read'||path==='/api/changes'
     return reply({termsRequired:TERMS_VERSION},view?200:403,headers)
    }
+   if(path==='/api/push')return await pushSettings(db,u,session,b)
    if(photo){
     const i=path.split('/').pop()
     check(images(project(d,u,u.admin)).includes(i),'画像なし',404)
@@ -164,6 +166,7 @@ export default {
    }
    let issued
    if(path==='/api/update'){
+    const before=b.id&&['event','call'].includes(b.action)?structuredClone(get(b.action==='call'?d.calls:d.events,b.id)):null
     const conflict='他の端末から更新されました。再読込して入力し直してください'
     check(row.rev===b.rev,conflict,409)
     if(b.action==='issue'){
@@ -183,7 +186,18 @@ export default {
     if(b.action==='place')await locate(b.id?get(d.places,b.id):d.places.at(-1))
     const body=JSON.stringify(d)
     check(new TextEncoder().encode(body).length<1900000,'容量上限です')
-    check((await stmt('UPDATE club SET rev=rev+1,body=? WHERE id=1 AND rev=?',body,row.rev).run()).meta.changes,conflict,409)
+    const write=stmt('UPDATE club SET rev=rev+1,body=? WHERE id=1 AND rev=?',body,row.rev)
+    const change=pushChange(d,b,before)
+    if(change&&change[2].length){
+     await pushTables(db)
+     const [queued,saved]=await db.batch([queuePush(db,d,row.rev,change,'update:'+row.rev),write])
+     check(saved.meta.changes,conflict,409)
+     if(queued.meta.changes){
+      const send=flushPush(db,d).catch(()=>console.warn('Push delivery deferred'))
+      if(ctx)ctx.waitUntil(send)
+      else await send
+     }
+    }else check((await write.run()).meta.changes,conflict,409)
     if(b.action==='issue'){
      await stmt('DELETE FROM sessions WHERE family=?',b.id).run()
      if(b.id===u.id)headers={'Set-Cookie':cookie('')}
@@ -206,3 +220,166 @@ export default {
 }
 
 const schema=['CREATE TABLE IF NOT EXISTS club(id INTEGER PRIMARY KEY,rev INTEGER,body TEXT);', 'CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,bytes BLOB,created INTEGER);', 'CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,family TEXT,expires INTEGER);', 'CREATE TABLE IF NOT EXISTS forecast(k TEXT PRIMARY KEY,stamp TEXT,data TEXT);']
+
+// Per-installation subscriptions and persistent outbox, separate from roster exports.
+async function pushTables(db){
+ await db.batch([
+  'CREATE TABLE IF NOT EXISTS push_key(id INTEGER PRIMARY KEY, k TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS push_devices(endpoint TEXT PRIMARY KEY, family TEXT, token TEXT, keys TEXT)',
+  'CREATE TABLE IF NOT EXISTS push_jobs(job TEXT, endpoint TEXT, family TEXT, kind TEXT, target TEXT, until_ms INTEGER, next_ms INTEGER DEFAULT 0, tries INTEGER DEFAULT 0, PRIMARY KEY(job,endpoint))'
+ ].map(q=>db.prepare(q)))
+}
+const pBytes=s=>new TextEncoder().encode(s)
+const p64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+const pRaw=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),v=>v.charCodeAt(0))
+const pJoin=(...pieces)=>new Uint8Array(pieces.flatMap(p=>Array.from(new Uint8Array(p))))
+const pEC={name:'ECDSA',namedCurve:'P-256'},pDH={name:'ECDH',namedCurve:'P-256'}
+async function signingKey(db){
+ const read=()=>db.prepare('SELECT k FROM push_key WHERE id=1').first()
+ let row=await read()
+ if(!row){
+  const pair=await crypto.subtle.generateKey(pEC,true,['sign','verify'])
+  const jwk=await crypto.subtle.exportKey('jwk',pair.privateKey)
+  await db.prepare('INSERT OR IGNORE INTO push_key VALUES(1,?)').bind(JSON.stringify(jwk)).run()
+  row=await read()
+ }
+ const key=JSON.parse(row.k)
+ return {key,publicKey:p64(pJoin([4],pRaw(key.x),pRaw(key.y)))}
+}
+function pushURL(endpoint){
+ check(typeof endpoint==='string'&&endpoint.length<2048 )
+ let url
+ try{url=new URL(endpoint)}catch{check(false)}
+ check(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&!url.hash&&
+ /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$|^fcm\.googleapis\.com$/.test(url.hostname),'この通知サービスには対応していません')
+ return url
+}
+// RFC 8291 and RFC 8188, single aes128gcm record.
+async function pushBody(keys,message){
+ const s=crypto.subtle,ua=pRaw(keys.p256dh),salt=crypto.getRandomValues(new Uint8Array(16))
+ const pair=await s.generateKey(pDH,true,['deriveBits'])
+ const pub=await s.exportKey('raw',pair.publicKey)
+ const peer=await s.importKey('raw',ua,pDH,false,[])
+ const shared=await s.deriveBits({name:'ECDH',public:peer},pair.privateKey,256)
+ async function derive(raw,salt,info,length){
+  const key=await s.importKey('raw',raw,'HKDF',false,['deriveBits'])
+  return s.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length)
+ }
+ const ikm=await derive(shared,pRaw(keys.auth),pJoin(pBytes('WebPush: info\0'),ua,pub),256)
+ const cek=await derive(ikm,salt,pBytes('Content-Encoding: aes128gcm\0'),128)
+ const iv=await derive(ikm,salt,pBytes('Content-Encoding: nonce\0'),96)
+ const aes=await s.importKey('raw',cek,'AES-GCM',false,['encrypt'])
+ const record=await s.encrypt({name:'AES-GCM',iv},aes,pJoin(pBytes(JSON.stringify(message)),[2]))
+ return pJoin(salt,[0,0,16,0,65],pub,record)
+}
+async function deliverPush(device,message,signer,ttl){
+ const url=pushURL(device.endpoint)
+ const enc=o=>p64(pBytes(JSON.stringify(o)))
+ const jwt=enc({typ:'JWT',alg:'ES256'})+'.'+enc({aud:url.origin,exp:Math.floor(Date.now()/1000)+3600,sub:'https://bombers-v13.hideo-mizutani.workers.dev/'})
+ const key=await crypto.subtle.importKey('jwk',signer.key,pEC,false,['sign'])
+ const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,pBytes(jwt))
+ const response=await fetch(url.href,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),headers:{
+  Authorization:'vapid t='+jwt+'.'+p64(sig)+', k='+signer.publicKey,
+  'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:String(ttl),Urgency:'high'
+ },body:await pushBody(JSON.parse(device.keys),message)})
+ await response.body?.cancel()
+ return response.status
+}
+async function pushSettings(db,u,session,b){
+ await pushTables(db)
+ const st=(q,...a)=>db.prepare(q).bind(...a)
+ if(b.op==='key')return reply({publicKey:(await signingKey(db)).publicKey})
+ if(b.op==='off'){
+  await st('DELETE FROM push_devices WHERE token=? AND family=?',session,u.id).run()
+  return reply({enabled:false})
+ }
+ const {endpoint,keys}=b.subscription||{}
+ pushURL(endpoint)
+ if(b.op==='subscribe'){
+  check(/^[\w-]{87}$/.test(keys?.p256dh)&&/^[\w-]{22}$/.test(keys?.auth))
+  await crypto.subtle.importKey('raw',pRaw(keys.p256dh),pDH,false,[])
+  const n=await st('SELECT COUNT(*) n FROM push_devices WHERE family=? AND endpoint<>? AND token<>?',u.id,endpoint,session).first()
+  check(n.n<12,'通知端末の上限です')
+  await db.batch([st('DELETE FROM push_devices WHERE token=?',session),
+   st('INSERT OR REPLACE INTO push_devices VALUES(?,?,?,?)',endpoint,u.id,session,JSON.stringify({auth:keys.auth,p256dh:keys.p256dh}))])
+  return reply({enabled:true})
+ }
+ check(b.op==='test')
+ const device=await st('SELECT * FROM push_devices WHERE endpoint=? AND token=? AND family=?',endpoint,session,u.id).first()
+ check(device,'通知をもう一度設定してください')
+ const status=await deliverPush(device,{kind:'test'},await signingKey(db),60)
+ check(status>=200&&status<300,'テスト送信に失敗しました。通知を設定し直してください')
+ return reply({ok:true})
+}
+function pushChange(d,b,before){
+ if(b.action==='call'){
+  const c=b.id?get(d.calls,b.id):d.calls.at(-1)
+  return ['call',c.id,c.players.filter(i=>!before?.players.includes(i))]
+ }
+ const e=b.action==='event'&&!b.id?d.events.at(-1):get(d.events,b.id)
+ if(!e||e.date<today())return
+ if(b.action==='invite')return ['extra',e.id,b.players]
+ const audience=[...e.players,...e.extra.filter(i=>e.replies[i]!=='不参加')]
+ if(b.action==='cancel')return ['cancel',e.id,audience]
+ if(b.action==='event'){
+  if(!before)return ['confirmed',e.id,audience]
+  if(e.date!==before.date||e.meet!==before.meet)return ['time',e.id,audience]
+ }
+}
+function queuePush(db,d,rev,[kind,target,ids],job){
+ const families=[...new Set(ids.map(i=>get(d.members,i)?.family).filter(Boolean))]
+ return db.prepare(`INSERT OR IGNORE INTO push_jobs(job,endpoint,family,kind,target,until_ms)
+ SELECT ?,endpoint,family,?,?,? FROM push_devices WHERE family IN (SELECT value FROM json_each(?))
+ AND EXISTS(SELECT 1 FROM club WHERE id=1 AND rev=?)`).bind(job,kind,target,Date.now()+43200000,JSON.stringify(families),rev)
+}
+function relevant(d,j){
+ if(get(d.families,j.family)?.terms?.version!==TERMS_VERSION)return false
+ const mine=i=>get(d.members,i)?.family===j.family
+ if(['call','due'].includes(j.kind)){
+  const c=get(d.calls,j.target)
+  return c&&!c.cancelled&&!c.event&&c.deadline>=today()&&(j.kind!=='due'||c.deadline===today(1))&&
+   c.players.some(i=>mine(i)&&c.slots.some(s=>!c.answers[i]?.[s.date]))
+ }
+ const e=get(d.events,j.target)
+ if(!e||e.date<today()||!!e.cancelled!==(j.kind==='cancel'))return false
+ if(j.kind==='extra')return e.extra.some(i=>mine(i)&&!e.replies[i])
+ return e.players.some(mine)||e.extra.some(i=>mine(i)&&e.replies[i]!=='不参加')
+}
+async function flushPush(db,d){
+ const st=(q,...a)=>db.prepare(q).bind(...a)
+ const now=Date.now()
+ const jobs=(await st(`UPDATE push_jobs SET next_ms=?, tries=tries+1 WHERE rowid IN
+ (SELECT rowid FROM push_jobs WHERE next_ms<=? AND until_ms>? AND tries<4 ORDER BY rowid LIMIT 38) RETURNING rowid AS jid,*`,now+180000,now,now).all()).results
+ if(!jobs.length)return
+ const devices=(await st('SELECT p.* FROM push_devices p JOIN sessions s ON p.token=s.token AND p.family=s.family WHERE s.expires>?',now).all()).results
+ const signer=await signingKey(db),done=[]
+ async function send(){
+  while(jobs.length){
+   const j=jobs.shift(),device=devices.find(x=>x.endpoint===j.endpoint&&x.family===j.family)
+   if(device&&relevant(d,j)){
+    let status
+    try{status=await deliverPush(device,{kind:j.kind,id:j.target},signer,Math.max(1,Math.floor((j.until_ms-now)/1000)))}catch{continue}
+    if(status===404||status===410)await st('DELETE FROM push_devices WHERE endpoint=? AND token=?',j.endpoint,device.token).run()
+    if(status===429||status>=500)continue
+   }
+   done.push(j.jid)
+  }
+ }
+ await Promise.all(Array.from({length:5},send))
+ if(done.length)await st('UPDATE push_jobs SET tries=4 WHERE rowid IN (SELECT value FROM json_each(?))',JSON.stringify(done)).run()
+}
+async function pushClock(db){
+ await pushTables(db)
+ const now=Date.now(),hour=new Date(now+32400000).getUTCHours()
+ const row=await db.prepare('SELECT rev,body FROM club WHERE id=1').first()
+ if(!row)return
+ const d=JSON.parse(row.body)
+ if(hour===9){
+  const jobs=d.calls.filter(c=>!c.cancelled&&!c.event&&c.deadline===today(1)).map(c=>
+   queuePush(db,d,row.rev,['due',c.id,c.players.filter(i=>c.slots.some(s=>!c.answers[i]?.[s.date]))],'due:'+today()+':'+c.id))
+  if(jobs.length)await db.batch(jobs)
+ }
+ await db.batch([db.prepare('DELETE FROM push_jobs WHERE until_ms<=?').bind(now),
+  db.prepare('DELETE FROM push_devices WHERE token NOT IN (SELECT token FROM sessions WHERE expires>?)').bind(now)])
+ await flushPush(db,d)
+}
